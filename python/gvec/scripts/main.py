@@ -31,81 +31,28 @@ parser.add_argument(
 
 # --- scripts --- #
 
-run_parser = subparsers.add_parser(
-    "run",
-    help="run GVEC (with stages)",
-    formatter_class=run.parser.formatter_class,
-    description=run.parser.description,
-    parents=[run.parser],
-    add_help=False,
-)
-
-convert_parser = subparsers.add_parser(
-    "convert-params",
-    help="convert the GVEC parameterfile between different formats",
-    formatter_class=convert.parser.formatter_class,
-    description=convert.parser.description,
-    parents=[convert.parser],
-    add_help=False,
-)
-
-convert_wout_parser = subparsers.add_parser(
-    "convert-wout",
-    help="convert a VMEC wout file to a GVEC parameterfile & state",
-    formatter_class=convert_wout.parser.formatter_class,
-    description=convert_wout.parser.description,
-    parents=[convert_wout.parser],
-    add_help=False,
-)
-
-quasr_parser = subparsers.add_parser(
-    "load-quasr",
-    help=quasr.parser.description,
-    description=quasr.parser.description,
-    parents=[quasr.parser],
-    add_help=False,
-    usage=quasr.parser.usage,
-)
-
-cas3d_parser = subparsers.add_parser(
-    "to-cas3d",
-    help="convert a GVEC state to a CAS3D compatible input file",
-    description=cas3d.parser.description,
-    parents=[cas3d.parser],
-    add_help=False,
-)
-
-gist_parser = subparsers.add_parser(
-    "to-gist",
-    help="convert a GVEC state to a GENE-GIST compatible input file",
-    description=gist.parser.description,
-    parents=[gist.parser],
-    add_help=False,
-)
-
-info_parser = subparsers.add_parser(
-    "info",
-    help="Print overview information for a given GVEC State",
-    description=info.parser.description,
-    parents=[info.parser],
-    add_help=False,
-)
-
-plot_parser = subparsers.add_parser(
-    "visu",
-    help="Generate and save default plots",
-    description=visu.parser.description,
-    parents=[visu.parser],
-    add_help=False,
-)
-
-paraview_parser = subparsers.add_parser(
-    "to-paraview",
-    help="Generate output file for paraview",
-    description=toparaview.parser.description,
-    parents=[toparaview.parser],
-    add_help=False,
-)
+scripts = {}
+for mode, module in [
+    ("run", run),
+    ("convert-params", convert),
+    ("convert-wout", convert_wout),
+    ("load-quasr", quasr),
+    ("to-cas3d", cas3d),
+    ("to-gist", gist),
+    ("info", info),
+    ("visu", visu),
+    ("to-paraview", toparaview),
+]:
+    scripts[mode] = module.main
+    subparsers.add_parser(
+        mode,
+        help=module.parser.description.splitlines()[0],
+        description=module.parser.description,
+        usage=module.parser.usage,
+        formatter_class=module.parser.formatter_class,
+        parents=[module.parser],
+        add_help=False,
+    )
 
 
 # === Script === #
@@ -117,37 +64,7 @@ def main(args: Sequence[str] | argparse.Namespace | None = None):
     if not isinstance(args, argparse.Namespace):
         args = parser.parse_args(args)
 
-    # --- run GVEC scripts --- #
-    if args.mode == "run":
-        return run.main(args)
-
-    elif args.mode == "convert-params":
-        return convert.main(args)
-
-    elif args.mode == "convert-wout":
-        return convert_wout.main(args)
-
-    elif args.mode == "to-cas3d":
-        return cas3d.main(args)
-
-    elif args.mode == "to-gist":
-        return gist.main(args)
-
-    elif args.mode == "load-quasr":
-        return quasr.main(args)
-
-    elif args.mode == "info":
-        return info.main(args)
-
-    elif args.mode == "visu":
-        return visu.main(args)
-
-    elif args.mode == "to-paraview":
-        return toparaview.main(args)
-
-    else:
-        parser.print_help()
-        return 1
+    return scripts[args.mode](args)
 
 
 if __name__ == "__main__":
