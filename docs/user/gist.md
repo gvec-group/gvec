@@ -1,4 +1,9 @@
-# GENE-GIST
+---
+file_format: mystnb
+kernelspec:
+  name: python3
+---
+# GIST: GENE & GX
 
 :::{admonition} Experimental Feature
 :class: caution
@@ -18,40 +23,14 @@ The interface is installed automatically with pyGVEC and available with `pygvec 
 `pygvec to-gist` is a pyGVEC subcommand which is installed as part of the `gvec` package.
 
 The options for `pygvec to-gist` are:
-```
-$ pygvec to-gist --help
-usage: pygvec to-gist [-h] [--rundir RUNDIR] (-s S | -r RHO) [-a ALPHA] [--npol NPOL]
-                      [--gridpoints GRIDPOINTS] [--MNfactor MNFACTOR]
-                      [-x {auto,none,pol,tor,both}] [-o OUTPUTFILE] [-p]
-                      [--projectname PROJECTNAME] [-v | -q]
-
-Produce a GENE-GIST input file from a GVEC state.
-
-options:
-  -h, --help            show this help message and exit
-  --rundir RUNDIR       GVEC run directory
-  -s S                  position of the target flux surface (in normalized toroidal flux, 0 < s <= 1)
-  -r RHO, --rho RHO     position of the target flux surface (in square root of the normalized toroidal flux, 0 < rho <= 1)
-  -a ALPHA, --alpha ALPHA
-                        fieldline label as float or multiple of pi (e.g. '0.0', '2pi', 'pi/2', default 0.0)
-  --npol NPOL           number of poloidal turns (default 1)
-  --gridpoints GRIDPOINTS
-                        number of grid points along the fieldline (default 128)
-  --MNfactor MNFACTOR   multiplication factor for the maximum fourier modes for the boozer transform (default 3)
-  -x {auto,none,pol,tor,both}, --flip {auto,none,pol,tor,both}
-                        flip the poloidal or toroidal direction with respect to GVEC's Boozer coordinates; 'auto' determines the necessary flips to get positive toroidal and poloidal flux (default: 'auto')
-  -o OUTPUTFILE, --outputfile OUTPUTFILE
-                        output file name (default: '{projectname}_s{s}.gist.txt')
-  -p, --plot            plot the output quantities ('{projectname}_s{s}.gist.png')
-  --projectname PROJECTNAME
-                        override the project name for the output files (default: use GVEC state name)
-  -v, --verbose         verbosity level: -v for info, -vv for debug
-  -q, --quiet           suppress output
+```{code-cell} ipython3
+:tags: [remove_input]
+!pygvec to-gist --help
 ```
 
 A typical conversion command would then be:
 ```bash
-pygvec to-gist -s 0.25 -p -v
+pygvec to-gist gene -s 0.25 -p -v
 ```
 which will look for a GVEC parameter- and statefile in the current directory.
 
@@ -277,30 +256,6 @@ $$
 \pdv{Q}{\rho} = \frac{ds}{d\rho} \pdv{Q}{s} = 2\rho \pdv{Q}{s}.
 $$
 
-The GIST file then contains the Fortran namelist `parameters` with:
-* `s0` $= \rho_0^2$
-* `my_dpdx` $= \hat{p}$
-* `q0` $= q_0$
-* `shat` $= \hat{s}$
-* `gridpoints`
-* `n_pol` $= n_{pol}$
-* `Lref` $= a$
-* `Bref` $= B_{ref}$
-* `n0_global` $= N_{FP}$
-* `beta` $= \hat{\beta}$
-
-and the columns:
-1) $\hat{g}^{11}$
-2) $\hat{g}^{12}$
-3) $\hat{g}^{22}$
-4) $\hat{b}$
-5) $\hat\Jac$
-6) $L_2$
-7) $-L_1$
-8) $\hat{b}_\phi$
-
-which are evaluated at `gridpoints` equidistantly spaced points in $\phi_\alpha\in\left[-n_{pol}\pi,n_{pol}\pi\right)$ for a fixed $\rho=\rho_0$ and $\alpha$.
-
 ### coordinate directions
 
 In principle the directions of $\theta_B,\zeta_B$ are arbitrary.
@@ -322,3 +277,103 @@ Any change in direction also changes the sign of $\iota$ and $\Jac_B$.
 $\hat\Jac$ however maintains the sign.
 
 We can therefore change the direction of $\theta_B$, such that the poloidal magnetic flux $\chi$ is also positive.
+
+### definition of major & minor radius
+
+GIST uses the major and minor radius, which are not uniquely defined.
+GVEC per default uses [a geometric, frame independent definition](/dev/derivations.md#effective-geometric-quantities), selectable with `--radius=geometric`:
+$$
+\begin{align}
+r_\text{major} &= \frac{L_\text{axis}}{2\pi} \\
+r_\text{minor} &= \sqrt{V}{\pi L_\text{axis}}
+\end{align}
+$$
+
+An alternative definition, intended for comparison with VMEC is available with `--radius=VMEC-like`:
+$$
+\begin{align}
+A &= \frac{\langle \Jac_l \rangle}{2\pi} \\
+r_\text{minor} &= \sqrt{A}{\pi} \\
+r_\text{major} &= \frac{V}{2\pi A},
+\end{align}
+$$
+where $\Jac_l$ is the logical (or poloidal) Jacobian determinant and $A$ is the average area of the cross-section.
+Note that this depends on the definition of the cross-sections (i.e. the *frame*)!
+This means the exact same geometry, represented in different coordinates, would yield a different major and minor radius!
+
+# GIST for GENE
+
+The GIST format for GENE contains the Fortran namelist `parameters` with:
+* `s0` $= \rho_0^2$
+* `my_dpdx` $= \hat{p}$
+* `q0` $= q_0$
+* `shat` $= \hat{s}$
+* `gridpoints`
+* `n_pol` $= n_{pol}$
+* `Lref` $= a$
+* `Bref` $= B_{ref}$
+* `n0_global` $= N_{FP}$
+* `beta` $= \hat{\beta}$
+
+followed by whitespace separated columns (TSV) of
+1) $\hat{g}^{11}$
+2) $\hat{g}^{12}$
+3) $\hat{g}^{22}$
+4) $\hat{b}$
+5) $\hat\Jac$
+6) $L_2$
+7) $-L_1$
+8) $\hat{b}_\phi$
+
+which are evaluated at `gridpoints` equidistantly spaced points in $\phi_\alpha\in\left[-n_{pol}\pi,n_{pol}\pi\right)$ for a fixed $\rho=\rho_0$ and $\alpha$.
+
+# GIST for GX
+:::{versionadded} 1.6
+:::
+
+The GIST format for GX starts with a table of tab separated values (TSV) for the fieldline data, followed by key value pairs.
+
+The fieldline data consists of nine columns, with each row corresponding to a point along the fieldline. The columns are as follows:
+1. $\text{theta/npol}$
+2. $\text{Bhat} = \hat{B} = \frac{B}{B_a}$
+3. $\text{grho} = \sqrt{g^{11}}$
+4. $\text{gds2} = g^{22}$
+5. $\text{gds21} = -\sigma\hat{s}g^{12}$
+6. $\text{gds22} = \hat{s}^2 g^{11}$
+7. $\text{gbdrift} = -2 \frac{L_2}{\hat{B}}$
+8. $\text{gbdrift0} = 2\sigma \hat{s} \frac{L_1}{\hat{B}}$
+9. $\text{cvdrift} = -2 \frac{L_2}{\hat{B}} + \frac{\text{dpdx}}{\hat{B}^2}$
+
+where
+$$
+\begin{align}
+B_a &= 2 \frac{|\Phi_{edge}|}{a^2} \\
+\sigma &= \frac{\Phi_{edge}}{|\Phi_{edge}|} \\
+\text{dpdx} &= \frac{\mu_0 a^4 \pdv{p}{\rho}}{2 \Phi_{edge}|\Phi_{edge}|}.
+\end{align}
+$$
+
+The value $\text{cvdrift0} = \text{gbdrift0}$ is unused.
+
+There are `gridpoints` rows of points, which are equidistantly spaced in the boozer poloidal angle from $-\pi \text{npol}$ to $\pi \text{npol}$ including the endpoints. `gridpoints` should be chosen to be odd.
+
+The key-value pairs follow the format
+```
+key = value
+```
+where `value` is an integer or floating-point number (in decimal representation).
+The key-value paris are:
+
+1. `ntheta`: number of points in the parallel direction (should be an odd number)
+2. `npol`: number of poloidal turns
+3. `desired_normalized_toroidal_flux`: coordinate $s$
+4. `q`: safety factor defined as $q = \frac{1}{\iota}$
+5. `shat`: shear - same as for GENE
+6. `alpha`: fieldline label - same as for GENE
+7. `Rmaj`: major radius
+8. `nfp`: number of field periods
+9. `zeta_center`: defined as $\alpha q$
+10. `drhodpsi`: defined as $\frac{1}{2 \rho |\Phi_{edge}|}$
+11. `gradpar`: defined as $\langle \frac{1}{|\Jac| \hat{B}^2 \text{npol}}\rangle$
+
+where $\langle\cdot\rangle$ denotes the average along the flux tube (to smooth out errors).
