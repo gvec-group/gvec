@@ -285,7 +285,7 @@ GVEC per default uses [a geometric, frame independent definition](/dev/derivatio
 $$
 \begin{align}
 r_\text{major} &= \frac{L_\text{axis}}{2\pi} \\
-r_\text{minor} &= \sqrt{V}{\pi L_\text{axis}}
+r_\text{minor} &= \sqrt{\frac{V}{\pi L_\text{axis}}}
 \end{align}
 $$
 
@@ -293,7 +293,7 @@ An alternative definition, intended for comparison with VMEC is available with `
 $$
 \begin{align}
 A &= \frac{\langle \Jac_l \rangle}{2\pi} \\
-r_\text{minor} &= \sqrt{A}{\pi} \\
+r_\text{minor} &= \sqrt{\frac{A}{\pi}} \\
 r_\text{major} &= \frac{V}{2\pi A},
 \end{align}
 $$
