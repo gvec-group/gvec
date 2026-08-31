@@ -335,21 +335,23 @@ The GIST format for GX starts with a table of tab separated values (TSV) for the
 
 The fieldline data consists of nine columns, with each row corresponding to a point along the fieldline. The columns are as follows:
 1. $\text{theta/npol}$
-2. $\text{Bhat} = \hat{B} = \frac{B}{B_a}$
+2. $\text{bmag} = |\hat{B}|$
 3. $\text{grho} = \sqrt{g^{11}}$
 4. $\text{gds2} = g^{22}$
 5. $\text{gds21} = -\sigma\hat{s}g^{12}$
 6. $\text{gds22} = \hat{s}^2 g^{11}$
-7. $\text{gbdrift} = -2 \frac{L_2}{\hat{B}}$
-8. $\text{gbdrift0} = 2\sigma \hat{s} \frac{L_1}{\hat{B}}$
-9. $\text{cvdrift} = -2 \frac{L_2}{\hat{B}} + \frac{\text{dpdx}}{\hat{B}^2}$
+7. $\text{gbdrift} = -2\sigma \frac{L_2}{|\hat{B}|}$
+8. $\text{gbdrift0} = 2 \hat{s} \frac{L_1}{|\hat{B}|}$
+9. $\text{cvdrift} = -2\sigma \frac{L_2}{|\hat{B}|} + \frac{\text{dpdx}}{\hat{B}^2}$
 
 where
 $$
 \begin{align}
-B_a &= 2 \frac{|\Phi_{edge}|}{a^2} \\
-\sigma &= \frac{\Phi_{edge}}{|\Phi_{edge}|} \\
-\text{dpdx} &= \frac{\mu_0 a^4 \pdv{p}{\rho}}{2 \Phi_{edge}|\Phi_{edge}|}.
+\hat{B} &= \frac{B}{B_a} \\
+B_a &= 2 \frac{\Phi_{edge}}{a^2} \\
+\sigma &= \sgn{\Phi_{edge}} = \frac{\Phi_{edge}}{|\Phi_{edge}|} \\
+\text{dpdx} &= -\frac{\mu_0 \rho a^4 \pdv{p}{s}}{\Phi_{edge}^2}
+= -\frac{\mu_0 a^4 \pdv{p}{\rho}}{2 \Phi_{edge}^2}.
 \end{align}
 $$
 

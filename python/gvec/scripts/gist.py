@@ -326,16 +326,16 @@ def compute_gist_quantities(
         data = np.array([g11, g12, g22, bhat, Jac, L2, -L1, bhat_phi])
     elif target == "gx":
         theta_npol = theta / npol
-        Ba = 2 * np.abs(Phi_edge) / a**2
-        Bhat = modB / Ba
+        Bhat = modB / Bref
+        bmag = np.abs(Bhat)
         sigma = Phi_edge / np.abs(Phi_edge)
         gds21 = -sigma * shat * g12
         gds22 = shat**2 * g11
         gds2 = g22
-        gbdrift = -2 * L2 / Bhat  # TODO
-        gbdrift0 = 2 * sigma * shat * L1 / Bhat  # TODO
-        dpdx = a**4 * mu0 * (2 * Phi_edge * np.abs(Phi_edge)) * dp_dr
-        cvdrift = -2 * L2 / Bhat + dpdx / Bhat**2  # TODO
+        gbdrift = -2 * sigma * L2 / np.abs(Bhat)
+        gbdrift0 = 2 * shat * L1 / np.abs(Bhat)
+        dpdx = -mu0 * a**4 * dp_dr / (2 * Phi_edge**2)
+        cvdrift = -2 * sigma * L2 / np.abs(Bhat) + dpdx / Bhat**2
         # cvdrift0 = gbdrift0
         grho = np.sqrt(g11)
         drhodpsi = 1 / (2 * rho * np.abs(Phi_edge))
@@ -355,7 +355,7 @@ def compute_gist_quantities(
             gradpar=gradpar,
         )
         data = np.array(
-            [theta_npol, Bhat, grho, gds2, gds21, gds22, gbdrift, gbdrift0, cvdrift]
+            [theta_npol, bmag, grho, gds2, gds21, gds22, gbdrift, gbdrift0, cvdrift]
         )
     return params, data
 
