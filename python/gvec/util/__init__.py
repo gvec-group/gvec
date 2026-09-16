@@ -50,3 +50,7 @@ from .params import (
     write_parameter_file_ini,
     write_parameters,
 )
+from .profiling import (
+    ProfileManager,
+    has_scope_profiler,
+)

@@ -26,7 +26,12 @@ from .abstract import (
     DEFAULT_PICARD_CURRENT_MAXRESTARTS,
     DIAGNOSTICS_NPOINTS,
 )
-from gvec.util import write_parameter_file_ini, flatten_parameters, chdir
+from gvec.util import (
+    write_parameter_file_ini,
+    flatten_parameters,
+    chdir,
+    ProfileManager,
+)
 from gvec.core.compute import ev2ft
 from gvec import fourier
 from gvec.lib import _state
@@ -191,7 +196,7 @@ class FreeBoundaryRun(AbstractRun):
         B_coils : np.ndarray
             Coil field at the boundary of shape (3,tor,pol)
         B_plas_ext : np.ndarray
-            Plasma contributionn to the external field at the boundary (BIEST) of shape (3,tor,pol)
+            Plasma contribution to the external field at the boundary (BIEST) of shape (3,tor,pol)
         update : int
             Determines which entry in the allocated dataset is filled.
         """
@@ -271,6 +276,7 @@ class FreeBoundaryRun(AbstractRun):
 
         self.diagnostics_stage[f"stage_{self.nth_stage}"] = diag_aux
 
+    @ProfileManager.profile("run_free_boundary")
     def _run_stage(self):
         """Perform the free-boundary run.
 
@@ -413,19 +419,22 @@ class FreeBoundaryRun(AbstractRun):
                     f"!pyGVEC v{gvec.__version__}\n",
                 )
 
-            self.state.solve(
-                iota_tol=iota_tol,
-                minimize_tol=minimize_tol,
-                maxIter=self._state_parameters["maxIter"],
-                maxUpdates=self._state_parameters["picard_current"].get(
-                    "maxRestarts", DEFAULT_PICARD_CURRENT_MAXRESTARTS
-                ),
-                picard_target=self._state_parameters["picard_current"].get("target", "auto"),
-                I_tor=self.I_tor if self.curr_constraint else None,
-                reset_LA=self._state_parameters["picard_current"].get("reset_LA", False),
-                save_intermediate=self.save_intermediate,
-                save_header=f"!Auto-generated with `pygvec run` (stage {self.nth_stage})\n",
-            )
+            with ProfileManager.region("solve_fixed_boundary"):
+                self.state.solve(
+                    iota_tol=iota_tol,
+                    minimize_tol=minimize_tol,
+                    maxIter=self._state_parameters["maxIter"],
+                    maxUpdates=self._state_parameters["picard_current"].get(
+                        "maxRestarts", DEFAULT_PICARD_CURRENT_MAXRESTARTS
+                    ),
+                    picard_target=self._state_parameters["picard_current"].get(
+                        "target", "auto"
+                    ),
+                    I_tor=self.I_tor if self.curr_constraint else None,
+                    reset_LA=self._state_parameters["picard_current"].get("reset_LA", False),
+                    save_intermediate=self.save_intermediate,
+                    save_header=f"!Auto-generated with `pygvec run` (stage {self.nth_stage})\n",
+                )
             self._allocate_diagnostics(track_boundary_fields)
             self.iters_used = self.state.get_iterations()
 
@@ -438,17 +447,19 @@ class FreeBoundaryRun(AbstractRun):
                 )
 
             # Call to BIEST
-            (B2, B_plas_ext, B_coils, B_ext_2) = _get_B2_fp(
-                state=self.state,
-                coil_set=self.coil_set,
-                ntheta=self.state.t_n,
-                nzeta=self.state.z_n,
-                I_tor=self.I_tor_boundary,
-                diagnostic_output=True,
-                digits=digits_BIEST,
-            )
+            with ProfileManager.region("_get_B2_fp_1"):
+                (B2, B_plas_ext, B_coils, B_ext_2) = _get_B2_fp(
+                    state=self.state,
+                    coil_set=self.coil_set,
+                    ntheta=self.state.t_n,
+                    nzeta=self.state.z_n,
+                    I_tor=self.I_tor_boundary,
+                    diagnostic_output=True,
+                    digits=digits_BIEST,
+                )
 
-            self._update_diagnostics(B_ext_2, B_coils, B_plas_ext, 0, dt)
+            with ProfileManager.region("update_diagnostics_1"):
+                self._update_diagnostics(B_ext_2, B_coils, B_plas_ext, 0, dt)
 
             fb_update = 0
             try:  # allow clean abort with KeybordInterrupt
@@ -546,30 +557,31 @@ class FreeBoundaryRun(AbstractRun):
                         logger.info(f"Free boundary dt: {dt:.2e}")
 
                         # pushes boundary and does a fixed-b run
-                        self.state._free_boundary_update(
-                            maxIter=min(
-                                max_iter_per_update_aux, self._state_parameters["maxIter"]
-                            ),
-                            B2=B2,
-                            dt=dt,
-                            reset_minimizer=reset_minimizer,
-                            blend_depth=blend_depth,
-                            iota_tol=iota_tol,
-                            minimize_tol=minimize_tol,
-                            maxUpdates=self._state_parameters["picard_current"].get(
-                                "maxRestarts", DEFAULT_PICARD_CURRENT_MAXRESTARTS
-                            ),
-                            picard_target=self._state_parameters["picard_current"].get(
-                                "target", "auto"
-                            ),
-                            I_tor=self.I_tor if self.curr_constraint else None,
-                            reset_LA=self._state_parameters["picard_current"].get(
-                                "reset_LA", False
-                            ),
-                            save_header=f"!Auto-generated with `pygvec run` (stage {self.nth_stage})\n"
-                            + f"!free-boundary update {fb_update}\n",
-                            save_intermediate=self.save_intermediate,
-                        )
+                        with ProfileManager.region("free_boundary_update"):
+                            self.state._free_boundary_update(
+                                maxIter=min(
+                                    max_iter_per_update_aux, self._state_parameters["maxIter"]
+                                ),
+                                B2=B2,
+                                dt=dt,
+                                reset_minimizer=reset_minimizer,
+                                blend_depth=blend_depth,
+                                iota_tol=iota_tol,
+                                minimize_tol=minimize_tol,
+                                maxUpdates=self._state_parameters["picard_current"].get(
+                                    "maxRestarts", DEFAULT_PICARD_CURRENT_MAXRESTARTS
+                                ),
+                                picard_target=self._state_parameters["picard_current"].get(
+                                    "target", "auto"
+                                ),
+                                I_tor=self.I_tor if self.curr_constraint else None,
+                                reset_LA=self._state_parameters["picard_current"].get(
+                                    "reset_LA", False
+                                ),
+                                save_header=f"!Auto-generated with `pygvec run` (stage {self.nth_stage})\n"
+                                + f"!free-boundary update {fb_update}\n",
+                                save_intermediate=self.save_intermediate,
+                            )
                         dt = self.state.dt_free
 
                         if self.save_fb_updates:
@@ -587,22 +599,27 @@ class FreeBoundaryRun(AbstractRun):
                         # if self.curr_constraint:
                         #     self.I_tor_boundary = self.I_tor(1.0)
                         # else:
-                        self.I_tor_boundary = (
-                            self.state.evaluate("I_tor", rho=1.0).squeeze()["I_tor"].item()
-                        )
+                        with ProfileManager.region("evaluate_I_tor"):
+                            self.I_tor_boundary = (
+                                self.state.evaluate("I_tor", rho=1.0).squeeze()["I_tor"].item()
+                            )
 
                         # Call to BIEST
-                        (B2, B_plas_ext, B_coils, B_ext_2) = _get_B2_fp(
-                            state=self.state,
-                            coil_set=self.coil_set,
-                            ntheta=self.state.t_n,
-                            nzeta=self.state.z_n,
-                            I_tor=self.I_tor_boundary,
-                            diagnostic_output=True,
-                            digits=digits_BIEST,
-                        )
+                        with ProfileManager.region("_get_B2_fp_2"):
+                            (B2, B_plas_ext, B_coils, B_ext_2) = _get_B2_fp(
+                                state=self.state,
+                                coil_set=self.coil_set,
+                                ntheta=self.state.t_n,
+                                nzeta=self.state.z_n,
+                                I_tor=self.I_tor_boundary,
+                                diagnostic_output=True,
+                                digits=digits_BIEST,
+                            )
 
-                        self._update_diagnostics(B_ext_2, B_coils, B_plas_ext, fb_update, dt)
+                        with ProfileManager.region("update_diagnostics_2"):
+                            self._update_diagnostics(
+                                B_ext_2, B_coils, B_plas_ext, fb_update, dt
+                            )
 
                         t_fb_1 = time.time()
                         logger.info(f"Time for free boundary update: {t_fb_1 - t_fb_0:.4}s")
@@ -650,18 +667,19 @@ class FreeBoundaryRun(AbstractRun):
                     logger.info(
                         "Minimizing fixed-boundary equilibrium for the final boundary ..."
                     )
-                    self.state.solve(
-                        iota_tol=iota_tol,
-                        minimize_tol=minimize_tol_min,
-                        maxIter=self._state_parameters["maxIter"],
-                        maxUpdates=self._state_parameters["picard_current"].get(
-                            "maxRestarts", DEFAULT_PICARD_CURRENT_MAXRESTARTS
-                        ),
-                        picard_target=self._state_parameters["picard_current"].get(
-                            "target", "auto"
-                        ),
-                        save_header=f"!Auto-generated with `pygvec run` (stage {self.nth_stage})\n",
-                    )
+                    with ProfileManager.region("solve_fixed_boundary_final"):
+                        self.state.solve(
+                            iota_tol=iota_tol,
+                            minimize_tol=minimize_tol_min,
+                            maxIter=self._state_parameters["maxIter"],
+                            maxUpdates=self._state_parameters["picard_current"].get(
+                                "maxRestarts", DEFAULT_PICARD_CURRENT_MAXRESTARTS
+                            ),
+                            picard_target=self._state_parameters["picard_current"].get(
+                                "target", "auto"
+                            ),
+                            save_header=f"!Auto-generated with `pygvec run` (stage {self.nth_stage})\n",
+                        )
 
             except KeyboardInterrupt:
                 logger.warning("Aborting free-boundary due to keyboard interrupt!")
@@ -950,28 +968,30 @@ def _get_B2_fp(
     boundary = boundary.sel(rho=1).transpose("xyz", "tor", "pol")
 
     # coil-field at the boundary
-    ev_coils = coil_set.eval_B(boundary.pos)
-    B_coils = ev_coils.B.transpose("xyz", "tor", "pol").values
-    if state.clockwise_zeta:
-        boundary_biest = np.flip(boundary.pos.values, axis=1)
-        B_coils_biest = np.flip(B_coils.copy(), axis=1)
-    else:
-        boundary_biest = boundary.pos.values
-        B_coils_biest = B_coils.copy()
+    with ProfileManager.region("eval_coil_field"):
+        ev_coils = coil_set.eval_B(boundary.pos)
+        B_coils = ev_coils.B.transpose("xyz", "tor", "pol").values
+        if state.clockwise_zeta:
+            boundary_biest = np.flip(boundary.pos.values, axis=1)
+            B_coils_biest = np.flip(B_coils.copy(), axis=1)
+        else:
+            boundary_biest = boundary.pos.values
+            B_coils_biest = B_coils.copy()
 
     # main BIEST calculation
-    time_0 = time.time()
-    B_plas_ext = get_B_ext_plasma(
-        boundary_biest,
-        state.nfp,
-        B_coils_biest,
-        I_tor * mu_0,
-        digits=digits,
-    )
-    time_1 = time.time()
-    logger.info(f"time for BIEST: {time_1 - time_0:.3}s for {ntheta * nzeta} points")
-    if state.clockwise_zeta:
-        B_plas_ext = np.flip(B_plas_ext, axis=1)
+    with ProfileManager.region("call_BIEST"):
+        time_0 = time.time()
+        B_plas_ext = get_B_ext_plasma(
+            boundary_biest,
+            state.nfp,
+            B_coils_biest,
+            I_tor * mu_0,
+            digits=digits,
+        )
+        time_1 = time.time()
+        logger.info(f"time for BIEST: {time_1 - time_0:.3}s for {ntheta * nzeta} points")
+        if state.clockwise_zeta:
+            B_plas_ext = np.flip(B_plas_ext, axis=1)
 
     # Bext^2
     B_external = B_plas_ext + B_coils
