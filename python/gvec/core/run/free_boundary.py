@@ -179,6 +179,7 @@ class FreeBoundaryRun(AbstractRun):
         ).sum().item()
         self._resolved_force_ratio = cut_force / full_force
 
+    @ProfileManager.profile("fb_update_diagnostics")
     def _update_diagnostics(
         self,
         B_ext_2: np.ndarray,
@@ -419,22 +420,19 @@ class FreeBoundaryRun(AbstractRun):
                     f"!pyGVEC v{gvec.__version__}\n",
                 )
 
-            with ProfileManager.region("solve_fixed_boundary"):
-                self.state.solve(
-                    iota_tol=iota_tol,
-                    minimize_tol=minimize_tol,
-                    maxIter=self._state_parameters["maxIter"],
-                    maxUpdates=self._state_parameters["picard_current"].get(
-                        "maxRestarts", DEFAULT_PICARD_CURRENT_MAXRESTARTS
-                    ),
-                    picard_target=self._state_parameters["picard_current"].get(
-                        "target", "auto"
-                    ),
-                    I_tor=self.I_tor if self.curr_constraint else None,
-                    reset_LA=self._state_parameters["picard_current"].get("reset_LA", False),
-                    save_intermediate=self.save_intermediate,
-                    save_header=f"!Auto-generated with `pygvec run` (stage {self.nth_stage})\n",
-                )
+            self.state.solve(
+                iota_tol=iota_tol,
+                minimize_tol=minimize_tol,
+                maxIter=self._state_parameters["maxIter"],
+                maxUpdates=self._state_parameters["picard_current"].get(
+                    "maxRestarts", DEFAULT_PICARD_CURRENT_MAXRESTARTS
+                ),
+                picard_target=self._state_parameters["picard_current"].get("target", "auto"),
+                I_tor=self.I_tor if self.curr_constraint else None,
+                reset_LA=self._state_parameters["picard_current"].get("reset_LA", False),
+                save_intermediate=self.save_intermediate,
+                save_header=f"!Auto-generated with `pygvec run` (stage {self.nth_stage})\n",
+            )
             self._allocate_diagnostics(track_boundary_fields)
             self.iters_used = self.state.get_iterations()
 
@@ -447,117 +445,120 @@ class FreeBoundaryRun(AbstractRun):
                 )
 
             # Call to BIEST
-            with ProfileManager.region("_get_B2_fp_1"):
-                (B2, B_plas_ext, B_coils, B_ext_2) = _get_B2_fp(
-                    state=self.state,
-                    coil_set=self.coil_set,
-                    ntheta=self.state.t_n,
-                    nzeta=self.state.z_n,
-                    I_tor=self.I_tor_boundary,
-                    diagnostic_output=True,
-                    digits=digits_BIEST,
-                )
+            (B2, B_plas_ext, B_coils, B_ext_2) = _get_B2_fp(
+                state=self.state,
+                coil_set=self.coil_set,
+                ntheta=self.state.t_n,
+                nzeta=self.state.z_n,
+                I_tor=self.I_tor_boundary,
+                diagnostic_output=True,
+                digits=digits_BIEST,
+            )
 
-            with ProfileManager.region("update_diagnostics_1"):
-                self._update_diagnostics(B_ext_2, B_coils, B_plas_ext, 0, dt)
+            self._update_diagnostics(B_ext_2, B_coils, B_plas_ext, 0, dt)
 
             fb_update = 0
             try:  # allow clean abort with KeybordInterrupt
-                for fb_update in range(1, fb_updates):
-                    logger.info(
-                        f"============= free-boundary update {fb_update} / {fb_updates} ============="
-                    )
-                    # abort if budget is used up
-                    if self.iters_used >= self.totaliter:
-                        logger.warning(
-                            "Maximum number of iterations reached! aborting free-boundary iterations."
-                        )
-                        break
-
-                    # ensure that the maximum number of iterations is kept
-                    max_iter_per_update_aux = min(
-                        self.totaliter - self.iters_used, max_iter_per_update
-                    )
-
-                    if ramp_force_tol:
-                        # minimize_tol is ahead of free boundary target
-                        minimize_tol = np.max(
-                            [
-                                np.min(
-                                    [self.free_boundary_target / alpha, ramp_force_tol_start]
-                                ),
-                                minimize_tol_min,
-                            ]
-                        )
-                        # this is to ensure that minimize tol never increases
-                        if minimize_tol < current_lowest_min_tol:
-                            current_lowest_min_tol = minimize_tol
-                        minimize_tol = np.min([minimize_tol, current_lowest_min_tol])
-                        logger.info(f"Setting gvec minimize_tol: {minimize_tol:.2e}")
-
-                    fb_target_reached = self.free_boundary_target <= free_boundary_tolerance
-                    ftol_reached = self.fdelta <= ftol
-                    xtol_reached = self.xnorm_mavg <= xtol
-                    gtol_reached = self.gnorm_mavg <= gtol
-                    force_ratio_limit_reached = self._resolved_force_ratio <= force_ratio_limit
-
-                    if fb_target_reached:
+                with ProfileManager.region("free_boundary_loop"):
+                    for fb_update in range(1, fb_updates):
                         logger.info(
-                            "Reached free boundary target tolerance! Terminating free boundary updates."
+                            f"============= free-boundary update {fb_update} / {fb_updates} ============="
                         )
-                        break
-                    elif ftol_reached:
-                        logger.info("Reached ftol! Terminating free boundary updates.")
-                        break
-                    elif xtol_reached:
-                        logger.info("Reached xtol! Terminating free boundary updates.")
-                        break
-                    elif gtol_reached:
-                        logger.info("Reached gtol! Terminating free boundary updates.")
-                        break
-                    elif force_ratio_limit_reached:
-                        logger.info(
-                            "Force ratio below specified limit! Terminating free boundary updates."
-                        )
-                        break
-                    else:
-                        logger.info(f"Δf: {self.fdelta:.2e}, ftol: {ftol:.2e}.")
-                        logger.info(
-                            f"xnorm: {self.xnorm:.2e}, m.avg. xnorm: {self.xnorm_mavg:.2e}, xtol: {xtol:.2e}."
-                        )
-                        logger.info(
-                            f"gnorm: {self.gnorm:.2e}, m.avg. gnorm: {self.gnorm_mavg:.2e}, gtol: {gtol:.2e}."
-                        )
-                        logger.info(
-                            f"force ratio {self._resolved_force_ratio:.2e}, limit {force_ratio_limit:.2e}"
-                        )
-                        t_fb_0 = time.time()
-
-                        # Step-size dt is reduced if the moving average of the target increases until the minimum step-size is reached,
-                        # otherwise it is increased. However, some algorithms such as BFGS also perform step-size estimations, which overwrite
-                        # the provided step-size, if the estimated step-size is SMALLER.
-                        if (
-                            self.target_mavg_last < self.target_mavg
-                            or dt < min_dt
-                            and step_size_heuristic
-                        ):
-                            dt = max(0.5 * dt, min_dt)
-                        elif step_size_heuristic:
-                            dt = min(1.1 * dt, max_dt)
-
-                        # this is relevant to whipe the memory of methods like BFGS and aGD
-                        if dt <= min_dt and reset_minimizer and step_size_heuristic:
-                            reset_minimizer = True
+                        # abort if budget is used up
+                        if self.iters_used >= self.totaliter:
                             logger.warning(
-                                "Reached minimum step-size! Resetting free boundary minimizer."
+                                "Maximum number of iterations reached! aborting free-boundary iterations."
                             )
-                        elif step_size_heuristic:
-                            reset_minimizer = False
+                            break
 
-                        logger.info(f"Free boundary dt: {dt:.2e}")
+                        # ensure that the maximum number of iterations is kept
+                        max_iter_per_update_aux = min(
+                            self.totaliter - self.iters_used, max_iter_per_update
+                        )
 
-                        # pushes boundary and does a fixed-b run
-                        with ProfileManager.region("free_boundary_update"):
+                        if ramp_force_tol:
+                            # minimize_tol is ahead of free boundary target
+                            minimize_tol = np.max(
+                                [
+                                    np.min(
+                                        [
+                                            self.free_boundary_target / alpha,
+                                            ramp_force_tol_start,
+                                        ]
+                                    ),
+                                    minimize_tol_min,
+                                ]
+                            )
+                            # this is to ensure that minimize tol never increases
+                            if minimize_tol < current_lowest_min_tol:
+                                current_lowest_min_tol = minimize_tol
+                            minimize_tol = np.min([minimize_tol, current_lowest_min_tol])
+                            logger.info(f"Setting gvec minimize_tol: {minimize_tol:.2e}")
+
+                        fb_target_reached = self.free_boundary_target <= free_boundary_tolerance
+                        ftol_reached = self.fdelta <= ftol
+                        xtol_reached = self.xnorm_mavg <= xtol
+                        gtol_reached = self.gnorm_mavg <= gtol
+                        force_ratio_limit_reached = (
+                            self._resolved_force_ratio <= force_ratio_limit
+                        )
+
+                        if fb_target_reached:
+                            logger.info(
+                                "Reached free boundary target tolerance! Terminating free boundary updates."
+                            )
+                            break
+                        elif ftol_reached:
+                            logger.info("Reached ftol! Terminating free boundary updates.")
+                            break
+                        elif xtol_reached:
+                            logger.info("Reached xtol! Terminating free boundary updates.")
+                            break
+                        elif gtol_reached:
+                            logger.info("Reached gtol! Terminating free boundary updates.")
+                            break
+                        elif force_ratio_limit_reached:
+                            logger.info(
+                                "Force ratio below specified limit! Terminating free boundary updates."
+                            )
+                            break
+                        else:
+                            logger.info(f"Δf: {self.fdelta:.2e}, ftol: {ftol:.2e}.")
+                            logger.info(
+                                f"xnorm: {self.xnorm:.2e}, m.avg. xnorm: {self.xnorm_mavg:.2e}, xtol: {xtol:.2e}."
+                            )
+                            logger.info(
+                                f"gnorm: {self.gnorm:.2e}, m.avg. gnorm: {self.gnorm_mavg:.2e}, gtol: {gtol:.2e}."
+                            )
+                            logger.info(
+                                f"force ratio {self._resolved_force_ratio:.2e}, limit {force_ratio_limit:.2e}"
+                            )
+                            t_fb_0 = time.time()
+
+                            # Step-size dt is reduced if the moving average of the target increases until the minimum step-size is reached,
+                            # otherwise it is increased. However, some algorithms such as BFGS also perform step-size estimations, which overwrite
+                            # the provided step-size, if the estimated step-size is SMALLER.
+                            if (
+                                self.target_mavg_last < self.target_mavg
+                                or dt < min_dt
+                                and step_size_heuristic
+                            ):
+                                dt = max(0.5 * dt, min_dt)
+                            elif step_size_heuristic:
+                                dt = min(1.1 * dt, max_dt)
+
+                            # this is relevant to whipe the memory of methods like BFGS and aGD
+                            if dt <= min_dt and reset_minimizer and step_size_heuristic:
+                                reset_minimizer = True
+                                logger.warning(
+                                    "Reached minimum step-size! Resetting free boundary minimizer."
+                                )
+                            elif step_size_heuristic:
+                                reset_minimizer = False
+
+                            logger.info(f"Free boundary dt: {dt:.2e}")
+
+                            # pushes boundary and does a fixed-b run
                             self.state._free_boundary_update(
                                 maxIter=min(
                                     max_iter_per_update_aux, self._state_parameters["maxIter"]
@@ -582,30 +583,28 @@ class FreeBoundaryRun(AbstractRun):
                                 + f"!free-boundary update {fb_update}\n",
                                 save_intermediate=self.save_intermediate,
                             )
-                        dt = self.state.dt_free
+                            dt = self.state.dt_free
 
-                        if self.save_fb_updates:
-                            self.state.save(
-                                f"!Auto-generated with `pygvec run` (stage {self.nth_stage})\n"
-                                f"!free-boundary update {fb_update}\n"
-                                f"!Created at {datetime.now().isoformat()}\n"
-                                f"!pyGVEC v{gvec.__version__}\n"
-                            )
+                            if self.save_fb_updates:
+                                self.state.save(
+                                    f"!Auto-generated with `pygvec run` (stage {self.nth_stage})\n"
+                                    f"!free-boundary update {fb_update}\n"
+                                    f"!Created at {datetime.now().isoformat()}\n"
+                                    f"!pyGVEC v{gvec.__version__}\n"
+                                )
 
-                        # abort criteria
-                        self.xnorm = self.state.get_xnorm() / dt
-                        self.gnorm = self.state.get_gnorm()
-                        # NOTE: always use self consistent I_tor
-                        # if self.curr_constraint:
-                        #     self.I_tor_boundary = self.I_tor(1.0)
-                        # else:
-                        with ProfileManager.region("evaluate_I_tor"):
+                            # abort criteria
+                            self.xnorm = self.state.get_xnorm() / dt
+                            self.gnorm = self.state.get_gnorm()
+                            # NOTE: always use self consistent I_tor
+                            # if self.curr_constraint:
+                            #     self.I_tor_boundary = self.I_tor(1.0)
+                            # else:
                             self.I_tor_boundary = (
                                 self.state.evaluate("I_tor", rho=1.0).squeeze()["I_tor"].item()
                             )
 
-                        # Call to BIEST
-                        with ProfileManager.region("_get_B2_fp_2"):
+                            # Call to BIEST
                             (B2, B_plas_ext, B_coils, B_ext_2) = _get_B2_fp(
                                 state=self.state,
                                 coil_set=self.coil_set,
@@ -616,58 +615,63 @@ class FreeBoundaryRun(AbstractRun):
                                 digits=digits_BIEST,
                             )
 
-                        with ProfileManager.region("update_diagnostics_2"):
                             self._update_diagnostics(
                                 B_ext_2, B_coils, B_plas_ext, fb_update, dt
                             )
 
-                        t_fb_1 = time.time()
-                        logger.info(f"Time for free boundary update: {t_fb_1 - t_fb_0:.4}s")
-                        reset_minimizer = False
-                        self.iters_used = self.state.get_iterations()
-                        if not self.curr_constraint:
-                            self.I_tor_boundary = self.state.evaluate(
-                                "I_tor", rho=1.0
-                            ).I_tor.item()
-                        else:
-                            self.diagnostics_stage[f"stage_{self.nth_stage}"].iota[
-                                :, fb_update
-                            ] = self.state.evaluate_profile(
-                                "iota",
-                                self.diagnostics_stage[f"stage_{self.nth_stage}"]["rho_iota"],
-                            )
+                            t_fb_1 = time.time()
+                            logger.info(f"Time for free boundary update: {t_fb_1 - t_fb_0:.4}s")
+                            reset_minimizer = False
+                            self.iters_used = self.state.get_iterations()
+                            if not self.curr_constraint:
+                                self.I_tor_boundary = self.state.evaluate(
+                                    "I_tor", rho=1.0
+                                ).I_tor.item()
+                            else:
+                                self.diagnostics_stage[f"stage_{self.nth_stage}"].iota[
+                                    :, fb_update
+                                ] = self.state.evaluate_profile(
+                                    "iota",
+                                    self.diagnostics_stage[f"stage_{self.nth_stage}"][
+                                        "rho_iota"
+                                    ],
+                                )
 
+                        logger.info(
+                            f"free-boundary - target: {self.free_boundary_target:.3e}, tolerance: {free_boundary_tolerance}, iters: {self.iters_used} / {self.totaliter} "
+                        )
+                        if save_diagnostics:
+                            try:
+                                self.diagnostics_stage[f"stage_{self.nth_stage}"].to_netcdf(
+                                    "diagnostics_aux.nc"
+                                )
+                            except PermissionError:
+                                logger.warning(
+                                    "Permission error when attemting to write diagnostics to netcdf! Maybe the data-set is opened somewhere else?"
+                                )
+
+                with ProfileManager.region("solve_fixed_boundary_final"):
+                    # ensure that the final result is in fixed-boundary equilibrium with specified tolerance
+                    logger.info(
+                        "================================================================="
+                    )
+                    logger.info("FINAL free-boundary optimization criteria")
                     logger.info(
                         f"free-boundary - target: {self.free_boundary_target:.3e}, tolerance: {free_boundary_tolerance}, iters: {self.iters_used} / {self.totaliter} "
                     )
-                    if save_diagnostics:
-                        try:
-                            self.diagnostics_stage[f"stage_{self.nth_stage}"].to_netcdf(
-                                "diagnostics_aux.nc"
-                            )
-                        except PermissionError:
-                            logger.warning(
-                                "Permission error when attemting to write diagnostics to netcdf! Maybe the data-set is opened somewhere else?"
-                            )
-
-                # ensure that the final result is in fixed-boundary equilibrium with specified tolerance
-                logger.info("=================================================================")
-                logger.info("FINAL free-boundary optimization criteria")
-                logger.info(
-                    f"free-boundary - target: {self.free_boundary_target:.3e}, tolerance: {free_boundary_tolerance}, iters: {self.iters_used} / {self.totaliter} "
-                )
-                logger.info(f"Δf: {self.fdelta:.2e}, ftol: {ftol}.")
-                logger.info(f"xnorm: {self.xnorm:.2e}, xtol: {xtol:.2e}.")
-                logger.info(f"gnorm: {self.gnorm:.2e}, gtol: {gtol:.2e}.")
-                logger.info(
-                    f"resolved force-balance ratio: {self._resolved_force_ratio:.2e}, specified limit: {force_ratio_limit:.2e}."
-                )
-                logger.info("=================================================================")
-                if self._state_parameters["maxIter"] > 0:
+                    logger.info(f"Δf: {self.fdelta:.2e}, ftol: {ftol}.")
+                    logger.info(f"xnorm: {self.xnorm:.2e}, xtol: {xtol:.2e}.")
+                    logger.info(f"gnorm: {self.gnorm:.2e}, gtol: {gtol:.2e}.")
                     logger.info(
-                        "Minimizing fixed-boundary equilibrium for the final boundary ..."
+                        f"resolved force-balance ratio: {self._resolved_force_ratio:.2e}, specified limit: {force_ratio_limit:.2e}."
                     )
-                    with ProfileManager.region("solve_fixed_boundary_final"):
+                    logger.info(
+                        "================================================================="
+                    )
+                    if self._state_parameters["maxIter"] > 0:
+                        logger.info(
+                            "Minimizing fixed-boundary equilibrium for the final boundary ..."
+                        )
                         self.state.solve(
                             iota_tol=iota_tol,
                             minimize_tol=minimize_tol_min,
@@ -917,6 +921,7 @@ class FreeBoundaryRun(AbstractRun):
 
 
 # ============= BIEST CALL ===========================
+@ProfileManager.profile("get_B2_fp")
 def _get_B2_fp(
     state: State,
     coil_set: CoilSet | Coil,

@@ -24,6 +24,7 @@ from gvec.util import (
     read_parameters,
     profile_to_parameters,
     profile_from_parameters,
+    ProfileManager,
 )
 from gvec.core.compute import fluxsurface_integral
 from gvec.core.state import State
@@ -75,6 +76,7 @@ class MinimizationState(State):
 
     logger = logging.getLogger("gvec.state")
 
+    @ProfileManager.profile("minimize")
     @with_binding
     def _minimize(
         self,
@@ -234,6 +236,7 @@ class MinimizationState(State):
             header=header,
         )
 
+    @ProfileManager.profile("get_new_iota")
     def _get_new_iota(self, iota_tol: float):
         """Fit an iota B-spline according to iota_geom and iota_curr for the current constraint mode
 
@@ -531,6 +534,7 @@ class MinimizationState(State):
                 f"  with {self.knots_per_sgrid_element} knots per sgrid element"
             )
 
+    @ProfileManager.profile("solve")
     def solve(
         self,
         iota_tol: float,
