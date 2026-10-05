@@ -33,15 +33,17 @@ class State:
         self,
         parameterfile: str | Path,
         statefile: str | Path | None = None,
-        stdout_path: str | None = None,
+        stdout_path: str | Path | None = None,
+        redirect_stdout: bool = True,
     ):
         self.parameterfile: Path = Path(parameterfile).absolute()
         self.statefile: Path | None = Path(statefile).absolute() if statefile else None
 
+        self.redirect_stdout = redirect_stdout
         if stdout_path is None:
             self._stdout: tempfile.NamedTemporaryFile | None = None
         else:
-            self._stdout = stdout_path
+            self._stdout = Path(stdout_path)
 
         with open(parameterfile, "r") as f:
             content = f.readlines()
@@ -59,27 +61,30 @@ class State:
             raise FileNotFoundError(f"State file {self.statefile} does not exist.")
         self.parameters = gvec.util.read_parameters(
             self.parameterfile, format="ini"
-        )  # read-only !!!
+        )  # usually read-only, but MinimizationState will modify it
 
     def __del__(self):
         logger.debug(f"Deleting state {self!r}")
         if _binding.bound_state is self:
             self.unbind()
-        if self._stdout is not None:
-            if isinstance(self._stdout, str) or isinstance(self._stdout, Path):
-                pass
-            else:
-                self._stdout.close()
+        if self._stdout is not None and self.redirect_stdout:
+            self._stdout.close()
 
     # === Additional Constructors === #
 
     @classmethod
-    def new(cls, parameters: Mapping, rundir: str | Path | None = None):
+    def new(
+        cls,
+        parameters: Mapping,
+        rundir: str | Path | None = None,
+        header: list[str] | str | None = None,
+        **kwargs,
+    ):
         if rundir is None:
             rundir = Path.cwd()
         parameterfile = Path(rundir) / "parameter.ini"
-        gvec.util.write_parameters(parameters, parameterfile)
-        return cls(parameterfile)
+        gvec.util.write_parameters(parameters, parameterfile, header=header)
+        return cls(parameterfile, **kwargs)
 
     # === Binding to the Fortran library === #
 
