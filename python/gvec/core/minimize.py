@@ -341,10 +341,7 @@ class MinimizationState(State):
             knots = _linspace_sgrid(sgrid, self.knots_per_sgrid_element)
             knots = _add_knot_multiplicity(knots, IOTA_BSPLINE_DEGREE)
             rho = _linspace_sgrid(sgrid, IOTA_SAMPLING_FACTOR * self.knots_per_sgrid_element)
-            with ProfileManager.region("get_new_iota_eval"):
-                ev = self._evaluate_extrapolate_in_rho2(*Qs, rho=rho, theta="int", zeta="int")[
-                    Qs
-                ]
+            ev = self._evaluate_extrapolate_in_rho2(*Qs, rho=rho, theta="int", zeta="int")[Qs]
             iota_target = ev.iota_geom + self.I_tor(rho**2) * ev.iota_curr_bar
 
             # least-squares fit
@@ -736,6 +733,7 @@ class MinimizationState(State):
         ) / fluxsurface_integral(ev_gvec.Jac)
         return free_boundary_target, force_balance, ev_gvec
 
+    @ProfileManager.profile("free_boundary_update")
     @with_binding
     def _free_boundary_update(
         self,
@@ -775,9 +773,10 @@ class MinimizationState(State):
         self.solve(logfinaliter=False, maxIter=maxIter, **minimize_kwargs)
         return dt
 
+    @ProfileManager.profile("evaluate_extrapolate_in_rho2")
     def _evaluate_extrapolate_in_rho2(self, *Qs, rho, theta, zeta):
         rho_aux = np.sqrt([1e-8, 2e-8, 3e-8])
-        with ProfileManager.region("get_new_iota_eval1"):
+        with ProfileManager.region("eval_aux_near_axis"):
             ev_aux = self.evaluate(*Qs, rho=rho_aux, theta=theta, zeta=zeta, extrapolate=False)
         r1 = ev_aux.isel(rad=0)
         r2 = ev_aux.isel(rad=1)
@@ -785,7 +784,7 @@ class MinimizationState(State):
         on_axis = 3 * (r1 - r2) + r3
         on_axis.rho[...] = 0.0
 
-        with ProfileManager.region("get_new_iota_eval2"):
+        with ProfileManager.region("eval_full_rho2"):
             ev = self.evaluate(*Qs, rho=rho, theta=theta, zeta=zeta, extrapolate=False)
         for q in ev.data_vars:
             if "rad" in ev[q].dims:
