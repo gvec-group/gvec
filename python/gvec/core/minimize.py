@@ -144,8 +144,8 @@ class MinimizationState(State):
 
     logger = logging.getLogger("gvec.state")
 
-    @ProfileManager.profile("minimize")
     @with_binding
+    @ProfileManager.profile("minimize")
     def _minimize(
         self,
         dt: float | None = None,
@@ -733,8 +733,8 @@ class MinimizationState(State):
         ) / fluxsurface_integral(ev_gvec.Jac)
         return free_boundary_target, force_balance, ev_gvec
 
-    @ProfileManager.profile("free_boundary_update")
     @with_binding
+    @ProfileManager.profile("free_boundary_update")
     def _free_boundary_update(
         self,
         maxIter: int,
