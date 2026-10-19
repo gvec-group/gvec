@@ -83,8 +83,8 @@ parser.add_argument(
     "-x",
     "--flip",
     choices=["auto", "none", "pol", "tor", "both"],
-    default="auto",
-    help="flip the poloidal or toroidal direction with respect to GVEC's Boozer coordinates; 'auto' determines the necessary flips to get positive toroidal and poloidal flux (default: 'auto')",
+    default=None,
+    help="flip the poloidal or toroidal direction with respect to GVEC's Boozer coordinates; 'auto' determines the necessary flips to get positive toroidal and poloidal flux (default: 'auto' for gene, 'tor' for gx)",
 )
 parser.add_argument(
     "-o",
@@ -292,6 +292,7 @@ def compute_gist_quantities(
     warning_assert_allclose(logger, "Jac", Jac, Jac_B / (rho * iota * a**3))
 
     Bref = 2 * Phi_edge / a**2
+    logger.debug(f"Bref = {Bref} T")
     L1 = -1 / (Bref * rho * iota)
     L1 *= dmodB_dalpha + dmodB_dphi * ((grr * gap - gra * grp) / (grr * gaa - gra * gra))
     L2 = 1 / Bref
@@ -329,6 +330,7 @@ def compute_gist_quantities(
         Bhat = modB / Bref
         bmag = np.abs(Bhat)
         sigma = Phi_edge / np.abs(Phi_edge)
+        logger.debug(f"Phi_edge = {Phi_edge} → sigma = {sigma}")
         gds21 = -sigma * shat * g12
         gds22 = shat**2 * g11
         gds2 = g22
@@ -539,6 +541,14 @@ def main(args: Sequence[str] | argparse.Namespace | None = None):
             args.gridpoints = 128
         elif args.target == "gx":
             args.gridpoints = 129
+        logger.info(f"using default gridpoints={args.gridpoints}")
+
+    if args.flip is None:
+        if args.target == "gene":
+            args.flip = "auto"
+        elif args.target == "gx":
+            args.flip = "tor"
+        logger.info(f"using default flip='{args.flip}'")
 
     if args.projectname is None:
         args.projectname = state.name
