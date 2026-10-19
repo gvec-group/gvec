@@ -376,6 +376,6 @@ The key-value paris are:
 8. `nfp`: number of field periods
 9. `zeta_center`: defined as $\alpha q$
 10. `drhodpsi`: defined as $\frac{1}{2 \rho |\Phi_{edge}|}$
-11. `gradpar`: defined as $\langle \frac{1}{|\Jac| \hat{B}^2 \text{npol}}\rangle$
+11. `gradpar`: defined as $\langle \frac{1}{|\Jac| \hat{B}^2}\rangle$
 
 where $\langle\cdot\rangle$ denotes the average along the flux tube (to smooth out errors).

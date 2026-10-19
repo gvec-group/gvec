@@ -341,7 +341,7 @@ def compute_gist_quantities(
         # cvdrift0 = gbdrift0
         grho = np.sqrt(g11)
         drhodpsi = 1 / (2 * rho * np.abs(Phi_edge))
-        gradpar = np.mean(1 / (np.abs(Jac) * Bhat**2 * npol)).item()
+        gradpar = np.mean(1 / (np.abs(Jac) * Bhat**2)).item()
 
         params = dict(
             ntheta=theta.size,
