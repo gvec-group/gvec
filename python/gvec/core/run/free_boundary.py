@@ -813,6 +813,9 @@ class FreeBoundaryRun(AbstractRun):
         updates_offset = 0
         for i, stage in enumerate(self.diagnostics_stage):
             ds = xr.Dataset(self.diagnostics_stage[stage])[quantities].dropna(dim="updates")
+            # skip stages without free boundary updates (e.g. the setup stage)
+            if len(ds.updates) == 0:
+                continue
             if len(ds.updates) == 1:
                 marker = "x"
             else:
