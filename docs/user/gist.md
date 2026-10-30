@@ -42,11 +42,11 @@ Boozer coordinates $\left(\rho,\theta_B,\zeta_B\right)$ are a particular kind of
 
 $$
 \begin{align}
-\vec{B}\cdot\vec{e}^{\rho_B} = B^{\rho_B} &= 0 \\
-\vec{B}\cdot\vec{e}^{\theta_B} = B^{\theta_B} &= \frac{1}{\Jac_{B}}\frac{d\Phi}{d\rho}\iota \\
-\vec{B}\cdot\vec{e}^{\zeta_B} = B^{\zeta_B} &= \frac{1}{\Jac_{B}}\frac{d\Phi}{d\rho} \\
-\vec{B}\cdot\vec{e}_{\theta_B} = B_{\theta_B}(\rho_B) \\
-\vec{B}\cdot\vec{e}_{\zeta_B} = B_{\zeta_B}(\rho_B) \\
+\vec{B}\cdot\vec{e}_{\rho_B} = B^{\rho_B} &= 0 \\
+\vec{B}\cdot\vec{e}_{\theta_B} = B^{\theta_B} &= \frac{1}{\Jac_{B}}\frac{d\Phi}{d\rho}\iota \\
+\vec{B}\cdot\vec{e}_{\zeta_B} = B^{\zeta_B} &= \frac{1}{\Jac_{B}}\frac{d\Phi}{d\rho} \\
+\vec{B}\cdot\vec{e}_{\theta_B} = B^{\theta_B}(\rho_B) \\
+\vec{B}\cdot\vec{e}_{\zeta_B} = B^{\zeta_B}(\rho_B) \\
 \end{align}
 $$
 
@@ -219,34 +219,34 @@ and the magnetic field is defined by:
 
 $$
 \begin{align}
-\vec{B} &:= B_{ref} \hat\nabla x^1 \times \hat\nabla x^2 \\
-&= B_{ref} a^2\rho_0\iota_0 \nabla\rho \times \nabla\alpha \\
-&= B_{ref} \frac{a^2\rho_0\iota_0}{\Jac_\alpha} \vec{e}_{\phi_\alpha} \\
+\vec{B} &:= B_\text{ref} \hat\nabla x^1 \times \hat\nabla x^2 \\
+&= B_\text{ref} a^2\rho_0\iota_0 \nabla\rho \times \nabla\alpha \\
+&= B_\text{ref} \frac{a^2\rho_0\iota_0}{\Jac_\alpha} \vec{e}_{\phi_\alpha} \\
 \vec{B} &= \frac{\iota}{\Jac_{B}} \frac{d\Phi}{d\rho} \vec{e}_{\phi_\alpha} \\
-B_{ref} &= \frac{d\Phi}{d\rho} \frac{1}{a^2\rho_0} \\
+B_\text{ref} &= \frac{d\Phi}{d\rho} \frac{1}{a^2\rho_0} \\
 \end{align}
 $$
 
-Note that with the usual convention of $\Phi = \Phi_{edge}\rho^2$, it follows
+Note that with the usual convention of $\Phi = \Phi_\text{edge}\rho^2$, it follows
 
-$$\frac{d\Phi}{d\rho} = 2\rho\Phi_{edge} \quad\Rightarrow\quad B_{ref} = \frac{2\Phi_{edge}}{a^2}.$$
+$$\frac{d\Phi}{d\rho} = 2\rho\Phi_\text{edge} \quad\Rightarrow\quad B_\text{ref} = \frac{2\Phi_\text{edge}}{a^2}.$$
 
 Some quantities of interest are (see relevant literature on GENE for definitions and motivation):
 
 $$
 \begin{align}
-L_1 &= - \frac{1}{B_{ref}\iota_0\rho_0} \left[ \pdv{\modB}{\alpha}
+L_1 &= - \frac{1}{B_\text{ref}\iota_0\rho_0} \left[ \pdv{\modB}{\alpha}
 + \frac{g^{\rho\rho}g^{\alpha\phi}-g^{\rho\alpha}g^{\rho\phi}}{g^{\rho\rho}g^{\alpha\alpha}-g^{\rho\alpha}g^{\rho\alpha}}
 \pdv{\modB}{\phi_\alpha} \right] \\
-L_2 &= \frac{1}{B_{ref}} \left[ \pdv{\modB}{\rho_\alpha}
+L_2 &= \frac{1}{B_\text{ref}} \left[ \pdv{\modB}{\rho_\alpha}
 + \frac{g^{\alpha\alpha}g^{\rho\phi}-g^{\rho\alpha}g^{\alpha\phi}}{g^{\rho\rho}g^{\alpha\alpha}-g^{\rho\alpha}g^{\rho\alpha}}
 \pdv{\modB}{\phi_\alpha} \right] \\
-\hat{b} &= \frac{\modB}{B_{ref}} \\
-\hat{b}_\phi &= \frac{1}{B_{ref}} \pdv{\modB}{\phi_\alpha} \\
+\hat{b} &= \frac{\modB}{B_\text{ref}} \\
+\hat{b}_\phi &= \frac{1}{B_\text{ref}} \pdv{\modB}{\phi_\alpha} \\
 q_0 &= \frac{1}{\iota_0} \\
 \hat{s} &= \rho_0\iota_0 \frac{d\iota}{d\rho} \\
-\hat{\beta} &= \frac{p_0 \mu_0}{B_{ref}^2} \\
-\hat{p} &= -\frac{a^4 \mu_0}{2 \Phi_{edge} |\Phi_{edge}|} \frac{dp}{d\rho} \\
+\hat{\beta} &= \frac{p_0 \mu_0}{B_\text{ref}^2} \\
+\hat{p} &= -\frac{a^4 \mu_0}{2 \Phi_\text{edge} |\Phi_\text{edge}|} \frac{dp}{d\rho} \\
 \end{align}
 $$
 
@@ -265,13 +265,13 @@ Let us note:
 
 $$
 \begin{align}
-B_{ref} &= \frac{d\Phi}{d\rho} \frac{1}{a^2\rho_0} \\
+B_\text{ref} &= \frac{d\Phi}{d\rho} \frac{1}{a^2\rho_0} \\
 \hat\Jac &= \frac{\Jac_B}{\rho_0\iota_0 a^3} \\
 \iota &= \frac{d\chi}{d\Phi} \\
 \end{align}
 $$
 
-In order for $B_{ref}$ to be positive, we need to choose the direction of $\zeta_B$, such that the toroidal magnetic flux $\Phi$ is positive.
+In order for $B_\text{ref}$ to be positive, we need to choose the direction of $\zeta_B$, such that the toroidal magnetic flux $\Phi$ is positive.
 
 Any change in direction also changes the sign of $\iota$ and $\Jac_B$.
 $\hat\Jac$ however maintains the sign.
@@ -282,6 +282,7 @@ We can therefore change the direction of $\theta_B$, such that the poloidal magn
 
 GIST uses the major and minor radius, which are not uniquely defined.
 GVEC per default uses [a geometric, frame independent definition](/dev/derivations.md#effective-geometric-quantities), selectable with `--radius=geometric`:
+
 $$
 \begin{align}
 r_\text{major} &= \frac{L_\text{axis}}{2\pi} \\
@@ -290,6 +291,7 @@ r_\text{minor} &= \sqrt{\frac{V}{\pi L_\text{axis}}}
 $$
 
 An alternative definition, intended for comparison with VMEC is available with `--radius=VMEC-like`:
+
 $$
 \begin{align}
 A &= \frac{\langle \Jac_l \rangle}{2\pi} \\
@@ -297,9 +299,10 @@ r_\text{minor} &= \sqrt{\frac{A}{\pi}} \\
 r_\text{major} &= \frac{V}{2\pi A},
 \end{align}
 $$
+
 where $\Jac_l$ is the logical (or poloidal) Jacobian determinant and $A$ is the average area of the cross-section.
 Note that this depends on the definition of the cross-sections (i.e. the *frame*)!
-This means the exact same geometry, represented in different coordinates, would yield a different major and minor radius!
+This means the exact same geometry, represented in different coordinates, would yield a different major and minor radius! Equal to definition in VMEC only if cylinder coordinates are used.
 
 # GIST for GENE
 
@@ -309,9 +312,9 @@ The GIST format for GENE contains the Fortran namelist `parameters` with:
 * `q0` $= q_0$
 * `shat` $= \hat{s}$
 * `gridpoints`
-* `n_pol` $= n_{pol}$
+* `n_pol` $= n_\text{pol}$
 * `Lref` $= a$
-* `Bref` $= B_{ref}$
+* `Bref` $= B_\text{ref}$
 * `n0_global` $= N_{FP}$
 * `beta` $= \hat{\beta}$
 
@@ -325,7 +328,7 @@ followed by whitespace separated columns (TSV) of
 7) $-L_1$
 8) $\hat{b}_\phi$
 
-which are evaluated at `gridpoints` equidistantly spaced points in $\phi_\alpha\in\left[-n_{pol}\pi,n_{pol}\pi\right)$ for a fixed $\rho=\rho_0$ and $\alpha$.
+which are evaluated at `gridpoints` equidistantly spaced points in $\phi_\alpha\in\left[-n_\text{pol}\pi,n_\text{pol}\pi\right)$ for a fixed $\rho=\rho_0$ and $\alpha$.
 
 # GIST for GX
 :::{versionadded} 1.6
@@ -334,37 +337,38 @@ which are evaluated at `gridpoints` equidistantly spaced points in $\phi_\alpha\
 The GIST format for GX starts with a table of tab separated values (TSV) for the fieldline data, followed by key value pairs.
 
 The fieldline data consists of nine columns, with each row corresponding to a point along the fieldline. The columns are as follows:
-1. $\text{theta/npol}$
-2. $\text{bmag} = |\hat{B}|$
-3. $\text{grho} = \sqrt{g^{11}}$
-4. $\text{gds2} = g^{22}$
-5. $\text{gds21} = -\sigma\hat{s}g^{12}$
-6. $\text{gds22} = \hat{s}^2 g^{11}$
-7. $\text{gbdrift} = -2\sigma \frac{L_2}{|\hat{B}|}$
-8. $\text{gbdrift0} = 2 \hat{s} \frac{L_1}{|\hat{B}|}$
-9. $\text{cvdrift} = -2\sigma \frac{L_2}{|\hat{B}|} + \frac{\text{dpdx}}{\hat{B}^2}$
+1. `theta/npol`
+2. `bmag` $= |\hat{B}|$
+3. `grho` $= \sqrt{g^{11}}$
+4. `gds2` $= g^{22}$
+5. `gds21` $= -\sigma\hat{s}g^{12}$
+6. `gds22` $= \hat{s}^2 g^{11}$
+7. `gbdrift` $= -2\sigma \frac{L_2}{|\hat{B}|}$
+8. `gbdrift0` $= 2 \hat{s} \frac{L_1}{|\hat{B}|}$
+9. `cvdrift` $= -2\sigma \frac{L_2}{|\hat{B}|} + \frac{\text{dpdx}}{\hat{B}^2}$
 
 where
+
 $$
 \begin{align}
 \hat{B} &= \frac{B}{B_a} \\
-B_a &= 2 \frac{\Phi_{edge}}{a^2} \\
-\sigma &= \sgn{\Phi_{edge}} = \frac{\Phi_{edge}}{|\Phi_{edge}|} \\
-\text{dpdx} &= -\frac{\mu_0 \rho a^4 \pdv{p}{s}}{\Phi_{edge}^2}
-= -\frac{\mu_0 a^4 \pdv{p}{\rho}}{2 \Phi_{edge}^2}.
+B_a &= 2 \frac{\Phi_\text{edge}}{a^2} \\
+\sigma &= \operatorname{sgn}\left({\Phi_\text{edge}}\right) = \frac{\Phi_\text{edge}}{|\Phi_\text{edge}|} \\
+\text{dpdx} &= -\frac{\mu_0 \rho a^4 \pdv{p}{s}}{\Phi_\text{edge}^2}
+= -\frac{\mu_0 a^4 \pdv{p}{\rho}}{2 \Phi_\text{edge}^2}.
 \end{align}
 $$
 
-The value $\text{cvdrift0} = \text{gbdrift0}$ is unused.
+The value `cvdrift0 = gbdrift0` is unused.
 
-There are `gridpoints` rows of points, which are equidistantly spaced in the boozer poloidal angle from $-\pi \text{npol}$ to $\pi \text{npol}$ including the endpoints. `gridpoints` should be chosen to be odd.
+There are `gridpoints` rows of points, which are equidistantly spaced in the boozer poloidal angle from $-\pi n_\text{pol}$ to $\pi n_\text{pol}$ **including the endpoints**. `gridpoints` should be chosen to be odd.
 
 The key-value pairs follow the format
 ```
 key = value
 ```
 where `value` is an integer or floating-point number (in decimal representation).
-The key-value paris are:
+The key-value pairs are:
 
 1. `ntheta`: number of points in the parallel direction (should be an odd number)
 2. `npol`: number of poloidal turns
@@ -375,7 +379,7 @@ The key-value paris are:
 7. `Rmaj`: major radius
 8. `nfp`: number of field periods
 9. `zeta_center`: defined as $\alpha q$
-10. `drhodpsi`: defined as $\frac{1}{2 \rho |\Phi_{edge}|}$
+10. `drhodpsi`: defined as $\frac{1}{2 \rho |\Phi_\text{edge}|}$
 11. `gradpar`: defined as $\langle \frac{1}{|\Jac| \hat{B}^2}\rangle$
 
 where $\langle\cdot\rangle$ denotes the average along the flux tube (to smooth out errors).
