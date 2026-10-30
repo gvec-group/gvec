@@ -53,5 +53,4 @@ from .params import (
 from .profiling import (
     FINE_GRAIN_TAG,
     ProfileManager,
-    has_scope_profiler,
 )
