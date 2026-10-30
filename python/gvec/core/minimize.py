@@ -26,6 +26,7 @@ from gvec.util import (
     profile_to_parameters,
     profile_from_parameters,
     ProfileManager,
+    FINE_GRAIN_TAG,
 )
 from gvec.core.compute import fluxsurface_integral
 from gvec.core.state import State
@@ -153,7 +154,7 @@ class MinimizationState(State):
         maxIter: int | None = None,
         minimize_tol: float | None = None,
     ):
-        """Interface to FORTRAN fixed boundary minimize. Propagates the  fixed-bondary DOFs.
+        """Interface to FORTRAN fixed boundary minimize. Propagates the  fixed-boundary DOFs.
         If None is given for any of the  arguments, the FORTRAN allocated variables will be used.
 
         Parameters
@@ -737,7 +738,7 @@ class MinimizationState(State):
         return free_boundary_target, force_balance, ev_gvec, avg_free_boundary_force_balance
 
     @with_binding
-    @ProfileManager.profile("free_boundary_update")
+    @ProfileManager.profile("free_boundary_update", tags=[FINE_GRAIN_TAG])
     def _free_boundary_update(
         self,
         maxIter: int,
@@ -776,10 +777,10 @@ class MinimizationState(State):
         self.solve(logfinaliter=False, maxIter=maxIter, **minimize_kwargs)
         return dt
 
-    @ProfileManager.profile("evaluate_extrapolate_in_rho2")
+    @ProfileManager.profile("evaluate_extrapolate_in_rho2", tags=[FINE_GRAIN_TAG])
     def _evaluate_extrapolate_in_rho2(self, *Qs, rho, theta, zeta):
         rho_aux = np.sqrt([1e-8, 2e-8, 3e-8])
-        with ProfileManager.region("eval_aux_near_axis"):
+        with ProfileManager.region("eval_aux_near_axis", tags=[FINE_GRAIN_TAG]):
             ev_aux = self.evaluate(*Qs, rho=rho_aux, theta=theta, zeta=zeta, extrapolate=False)
         r1 = ev_aux.isel(rad=0)
         r2 = ev_aux.isel(rad=1)
@@ -787,7 +788,7 @@ class MinimizationState(State):
         on_axis = 3 * (r1 - r2) + r3
         on_axis.rho[...] = 0.0
 
-        with ProfileManager.region("eval_full_rho2"):
+        with ProfileManager.region("eval_full_rho2", tags=[FINE_GRAIN_TAG]):
             ev = self.evaluate(*Qs, rho=rho, theta=theta, zeta=zeta, extrapolate=False)
         for q in ev.data_vars:
             if "rad" in ev[q].dims:

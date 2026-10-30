@@ -51,6 +51,7 @@ from .params import (
     write_parameters,
 )
 from .profiling import (
+    FINE_GRAIN_TAG,
     ProfileManager,
     has_scope_profiler,
 )

@@ -24,7 +24,7 @@ from .abstract import (
     DEFAULT_TOTALITER,
     DIAGNOSTICS_NPOINTS,
 )
-from gvec.util import chdir, ProfileManager
+from gvec.util import chdir, ProfileManager, FINE_GRAIN_TAG
 from gvec.core.compute import ev2ft
 from gvec import fourier
 from gvec.lib import _state
@@ -166,7 +166,7 @@ class FreeBoundaryRun(AbstractRun):
         ).sum().item()
         self._resolved_force_ratio = cut_force / full_force
 
-    @ProfileManager.profile("fb_update_diagnostics")
+    @ProfileManager.profile("fb_update_diagnostics", tags=[FINE_GRAIN_TAG])
     def _update_diagnostics(
         self,
         B_ext_2: np.ndarray,
@@ -447,7 +447,7 @@ class FreeBoundaryRun(AbstractRun):
             self._update_diagnostics(B_ext_2, B_coils, B_plas_ext, 0, dt)
 
             fb_update = 0
-            try:  # allow clean abort with KeybordInterrupt
+            try:  # allow clean abort with KeyboardInterrupt
                 with ProfileManager.region("free_boundary_loop"):
                     for fb_update in range(1, fb_updates):
                         logger.info(
@@ -534,7 +534,7 @@ class FreeBoundaryRun(AbstractRun):
                             elif step_size_heuristic:
                                 dt = min(1.1 * dt, max_dt)
 
-                            # this is relevant to whipe the memory of methods like BFGS and aGD
+                            # this is relevant to wipe the memory of methods like BFGS and aGD
                             if dt <= min_dt and reset_minimizer and step_size_heuristic:
                                 reset_minimizer = True
                                 logger.warning(
@@ -625,7 +625,7 @@ class FreeBoundaryRun(AbstractRun):
                                 )
                             except PermissionError:
                                 logger.warning(
-                                    "Permission error when attemting to write diagnostics to netcdf! Maybe the data-set is opened somewhere else?"
+                                    "Permission error when attempting to write diagnostics to netcdf! Maybe the data-set is opened somewhere else?"
                                 )
 
                 with ProfileManager.region("solve_fixed_boundary_final"):
@@ -921,7 +921,7 @@ def _get_B2_fp(
     boundary = boundary.sel(rho=1).transpose("xyz", "tor", "pol")
 
     # coil-field at the boundary
-    with ProfileManager.region("eval_coil_field"):
+    with ProfileManager.region("eval_coil_field", tags=[FINE_GRAIN_TAG]):
         ev_coils = coil_set.eval_B(boundary.pos)
         B_coils = ev_coils.B.transpose("xyz", "tor", "pol").values
         if state.clockwise_zeta:
@@ -932,7 +932,7 @@ def _get_B2_fp(
             B_coils_biest = B_coils.copy()
 
     # main BIEST calculation
-    with ProfileManager.region("call_BIEST"):
+    with ProfileManager.region("call_BIEST", tags=[FINE_GRAIN_TAG, "biest"]):
         time_0 = time.time()
         B_plas_ext = get_B_ext_plasma(
             boundary_biest,
