@@ -234,11 +234,11 @@ def compute(
         func = registry[quantity]
         # --- handle special cases --- #
         # if dLA_dr is requested (and not already present), but LA is already present - this is currently only possible with the boozer transform
-        # ToDo: cleanup
-        if m := re.match(quantity, r"dLA_d([rtz]{1,2})"):
+        if m := re.match(r"dLA_d([rtz]{1,2})", quantity):
             if "r" in m.group(1) and "LA" in ev:
                 raise ValueError(
-                    f"Cannot compute `{quantity}` as it is a radial derivative of lambda, as lambda was recomputed on a surface with a boozer transform."
+                    f"Cannot compute `{quantity}` as it is a radial derivative of lambda, as lambda was recomputed on a surface with a boozer transform, "
+                    "without finite difference radial derivatives."
                 )
 
         # --- handle integration --- #
@@ -405,7 +405,7 @@ def Evaluations(
                 raise ValueError("Integration points for theta do not align for X1, X2 and LA.")
             coords["theta"] = (
                 "pol",
-                np.linspace(0, 2 * np.pi, intp[0][2], endpoint=False),
+                state._get_angle_integration_points()[0],
             )
             coords["pol_weight"] = intp[0][3]
         case np.ndarray() | Sequence():
@@ -428,7 +428,7 @@ def Evaluations(
                 raise ValueError("Integration points for zeta do not align for X1, X2 and LA.")
             coords["zeta"] = (
                 "tor",
-                np.linspace(0, 2 * np.pi / nfp, intp[0][4], endpoint=False),
+                state._get_angle_integration_points()[1],
             )
             coords["tor_weight"] = intp[0][5]
         case np.ndarray() | Sequence():
