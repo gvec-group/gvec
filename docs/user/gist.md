@@ -45,8 +45,8 @@ $$
 \vec{B}\cdot\vec{e}^{\rho_B} = B^{\rho_B} &= 0 \\
 \vec{B}\cdot\vec{e}^{\theta_B} = B^{\theta_B} &= \frac{1}{\Jac_{B}}\frac{d\Phi}{d\rho}\iota \\
 \vec{B}\cdot\vec{e}^{\zeta_B} = B^{\zeta_B} &= \frac{1}{\Jac_{B}}\frac{d\Phi}{d\rho} \\
-\vec{B}\cdot\nabla\theta_B = B_{\theta_B}(\rho_B) \\
-\vec{B}\cdot\nabla\zeta_B = B_{\zeta_B}(\rho_B) \\
+\vec{B}\cdot\vec{e}_{\theta_B} = B_{\theta_B}(\rho_B) \\
+\vec{B}\cdot\vec{e}_{\zeta_B} = B_{\zeta_B}(\rho_B) \\
 \end{align}
 $$
 
