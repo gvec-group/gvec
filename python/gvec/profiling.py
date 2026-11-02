@@ -1,6 +1,6 @@
 # Copyright (c) 2026 GVEC Contributors, Max Planck Institute for Plasma Physics
 # License: MIT
-"""gvec.util.profiling - scope-profiler hooks shared across gvec"""
+"""gvec.profiling - scope-profiler hooks shared across gvec"""
 
 from scope_profiler import ProfileManager
 

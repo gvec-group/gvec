@@ -31,6 +31,6 @@ from gvec.coils import CoilSet
 
 # submodules
 
-from gvec import core, scripts, plotting, util
+from gvec import core, scripts, plotting, util, profiling
 from gvec import coils, config, errors, fourier, quantities, surface, vtk, gframe
 # lib and _libpygvec are automatically generated, but stay hidden

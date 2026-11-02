@@ -25,9 +25,8 @@ from gvec.util import (
     flatten_parameters,
     profile_to_parameters,
     profile_from_parameters,
-    ProfileManager,
-    FINE_GRAIN_TAG,
 )
+from gvec.profiling import ProfileManager, FINE_GRAIN_TAG
 from gvec.core.compute import fluxsurface_integral
 from gvec.core.state import State
 from gvec.core.state._binding import with_binding

@@ -24,7 +24,8 @@ from .abstract import (
     DEFAULT_TOTALITER,
     DIAGNOSTICS_NPOINTS,
 )
-from gvec.util import chdir, ProfileManager, FINE_GRAIN_TAG
+from gvec.util import chdir
+from gvec.profiling import ProfileManager, FINE_GRAIN_TAG
 from gvec.core.compute import ev2ft
 from gvec import fourier
 from gvec.lib import _state

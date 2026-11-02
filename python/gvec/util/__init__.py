@@ -50,7 +50,3 @@ from .params import (
     write_parameter_file_ini,
     write_parameters,
 )
-from .profiling import (
-    FINE_GRAIN_TAG,
-    ProfileManager,
-)
