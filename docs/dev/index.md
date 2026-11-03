@@ -107,6 +107,7 @@ testing
 pipeline
 docs
 python
+profiling
 fortran
 tensor-product-fourier
 derivations
@@ -122,6 +123,7 @@ gvec.quantities </api/quantities>
 gvec.fourier </api/fourier>
 gvec.surface </api/surface>
 gvec.util </api/util>
+gvec.profiling </api/profiling>
 gvec.vtk </api/vtk>
 gvec.gframe </api/gframe>
 gvec.plotting.plots1d </api/plotting-plots1d>

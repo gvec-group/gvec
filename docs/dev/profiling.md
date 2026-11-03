@@ -1,0 +1,85 @@
+# Profiling pyGVEC
+
+The python layer of GVEC is instrumented with [`scope-profiler`](https://github.com/max-models/scope-profiler), a required dependency of pyGVEC.
+The instrumentation consists of named *regions* placed around the hotspots of the free-boundary and minimization code.
+These regions are inert (and essentially free) unless a profiling session is active.
+
+```{note}
+This is independent of the `Profile` CMake build type (see [configuring compilation options](/user/install.md#configuring-compilation-options)), which compiles the FORTRAN core with profiling support.
+```
+
+## Enabling profiling
+
+Wrap the code to be profiled in a `ProfileManager.session`:
+
+```python
+from gvec.profiling import ProfileManager
+
+with ProfileManager.session():
+    ...  # e.g. gvec.run(...)
+```
+
+When the session closes, the profiling data is written to `profiling_data.h5` (change it with `file_path=...`) and a per-region summary is printed.
+See the [`scope-profiler` documentation](https://max-models.github.io/scope-profiler/) for output formats, post-processing and further options.
+
+### Fine-grained regions
+
+Regions inside the inner loops (e.g. the BIEST call or the coil-field evaluation) carry the opt-in tag `fine_grain` (available as [`gvec.profiling.FINE_GRAIN_TAG`](#gvec.profiling.FINE_GRAIN_TAG)).
+They are **not** recorded in a default session, to keep its overhead and output small.
+Enable them explicitly with:
+
+```python
+with ProfileManager.session(enable_tags=["fine_grain"]):  # or ["*"] for all opt-in tags
+    ...
+```
+
+or set the environment variable `SCOPE_PROFILER_ENABLE_TAGS=fine_grain`.
+
+## Instrumented regions
+
+Nested regions are indented. Regions tagged `fine_grain` are only recorded when that tag is enabled.
+
+| Region | Location | Tags |
+|---|---|---|
+| `run_stage` | `FreeBoundaryRun._run_stage` | |
+| &emsp;`free_boundary_loop` | loop over the free-boundary updates in `_run_stage` | |
+| &emsp;`solve_fixed_boundary_final` | final fixed-boundary minimization in `_run_stage` | |
+| `update_diagnostics` | `FreeBoundaryRun._update_diagnostics` | `fine_grain` |
+| `get_B2_fp` | `_get_B2_fp` (in `gvec.core.run.free_boundary`) | |
+| &emsp;`eval_coil_field` | coil field at the plasma boundary | `fine_grain` |
+| &emsp;`call_BIEST` | plasma contribution to the external field (BIEST) | `fine_grain`, `biest` |
+| `solve` | `MinimizationState.solve` | |
+| `minimize` | `MinimizationState._minimize` | |
+| `get_new_iota` | `MinimizationState._get_new_iota` | |
+| `get_new_iota_evaluate` | `MinimizationState._get_new_iota_evaluate` | `fine_grain` |
+| &emsp;`eval_aux_near_axis` | evaluation near the axis, for the on-axis extrapolation | `fine_grain` |
+| &emsp;`eval_full_rho2` | evaluation on the full radial grid | `fine_grain` |
+| `free_boundary_update` | `MinimizationState._free_boundary_update` | `fine_grain` |
+
+## Adding new regions
+
+* Import the profiling hooks from `gvec.profiling`, never from `gvec.util`: `gvec.util` must stay free of third-party imports, as it is also imported standalone (without an installed gvec) by `test-CI/conftest.py`.
+* Instrument hotspot functions with the decorator `@ProfileManager.profile("name")`, and blocks inside a function with the context manager `with ProfileManager.region("name"):`.
+* Name a region after the function it instruments, but **without a leading underscore**, e.g.:
+
+  ```python
+  @ProfileManager.profile("minimize")
+  def _minimize(self, ...):
+  ```
+
+* Tag regions that are entered many times per run, or that resolve the inside of an already instrumented function, with `FINE_GRAIN_TAG`, so that a default profiling session stays lightweight:
+
+  ```python
+  from gvec.profiling import ProfileManager, FINE_GRAIN_TAG
+
+  with ProfileManager.region("call_BIEST", tags=[FINE_GRAIN_TAG]):
+      ...
+  ```
+
+* When combined with `@with_binding`, place `@ProfileManager.profile` *below* it, so that the region covers only the wrapped function and not the binding:
+
+  ```python
+  @with_binding
+  @ProfileManager.profile("minimize")
+  def _minimize(self, ...):
+  ```

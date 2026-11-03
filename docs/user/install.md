@@ -163,7 +163,7 @@ pip install git+https://gitlab.mpcdf.mpg.de/gvec-group/gvec.git@main
 GVEC is distributed in source form and compiled locally.
 This allows you to change compilation options using [`scikit-build-core`](https://scikit-build-core.readthedocs.io/en/latest/configuration/index.html#configuring-cmake-arguments-and-defines). The most important options (for debugging purposes) are:
 
-* `pip install gvec --config-settings=cmake.build-type="Debug"` where the available options are `Release` (default), `Debug` and `Profile`
+* `pip install gvec --config-settings=cmake.build-type="Debug"` where the available options are `Release` (default), `Debug` and `Profile`. The `Profile` build type concerns the FORTRAN core only; for profiling the python layer see [Profiling pyGVEC](/dev/profiling).
 * `pip install gvec --config-settings=cmake.define.USE_OPENMP="Off"` where the available options are `On` (default) and `Off`
 
 ### Troubleshooting

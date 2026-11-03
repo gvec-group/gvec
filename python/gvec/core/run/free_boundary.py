@@ -167,7 +167,7 @@ class FreeBoundaryRun(AbstractRun):
         ).sum().item()
         self._resolved_force_ratio = cut_force / full_force
 
-    @ProfileManager.profile("fb_update_diagnostics", tags=[FINE_GRAIN_TAG])
+    @ProfileManager.profile("update_diagnostics", tags=[FINE_GRAIN_TAG])
     def _update_diagnostics(
         self,
         B_ext_2: np.ndarray,
@@ -276,7 +276,7 @@ class FreeBoundaryRun(AbstractRun):
 
         self.diagnostics_stage[f"stage_{self.nth_stage}"] = diag_aux
 
-    @ProfileManager.profile("run_free_boundary")
+    @ProfileManager.profile("run_stage")
     def _run_stage(self):
         """Perform the free-boundary run.
 
@@ -287,6 +287,8 @@ class FreeBoundaryRun(AbstractRun):
         3. update the boundary forces and push the boundary via boundary perturbations
         4. minimize the fixed-boundary equilibrium with the new boundary
         5. repeat from 2. until convergence  or until the budget is used up
+
+        Profiled as the region ``run_stage`` (see :mod:`gvec.profiling`).
         """
 
         # start with a fixed boundary equilibrium
