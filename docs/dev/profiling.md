@@ -2,7 +2,7 @@
 
 The python layer of GVEC is instrumented with [`scope-profiler`](https://github.com/max-models/scope-profiler), a required dependency of pyGVEC.
 The instrumentation consists of named *regions* placed around the hotspots of the free-boundary and minimization code.
-These regions are inert (and essentially free) unless a profiling session is active.
+These regions are inert (and essentially free) unless profiling is enabled, as described below.
 
 ```{note}
 This is independent of the `Profile` CMake build type (see [configuring compilation options](/user/install.md#configuring-compilation-options)), which compiles the FORTRAN core with profiling support.
@@ -10,7 +10,19 @@ This is independent of the `Profile` CMake build type (see [configuring compilat
 
 ## Enabling profiling
 
-Wrap the code to be profiled in a `ProfileManager.session`:
+### With the `scope-profiler` CLI
+
+The simplest option, which requires no changes to the script, is to run it through the `scope-profiler` CLI:
+
+```bash
+scope-profiler run my_gvec_script.py
+```
+
+Running the same script with `python my_gvec_script.py` leaves profiling disabled and creates no output file.
+
+### With a profiling session
+
+Alternatively, wrap the code to be profiled in a `ProfileManager.session`:
 
 ```python
 from gvec.profiling import ProfileManager
@@ -19,14 +31,20 @@ with ProfileManager.session():
     ...  # e.g. gvec.run(...)
 ```
 
-When the session closes, the profiling data is written to `profiling_data.h5` (change it with `file_path=...`) and a per-region summary is printed.
+In both cases, at the end of the run the profiling data is written to `profiling_data.h5` (change it with `scope-profiler run -o ...` or `ProfileManager.session(file_path=...)`) and a per-region summary is printed.
 See the [`scope-profiler` documentation](https://max-models.github.io/scope-profiler/) for output formats, post-processing and further options.
 
 ### Fine-grained regions
 
 Regions inside the inner loops (e.g. the BIEST call or the coil-field evaluation) carry the opt-in tag `fine_grain` (available as [`gvec.profiling.FINE_GRAIN_TAG`](#gvec.profiling.FINE_GRAIN_TAG)).
-They are **not** recorded in a default session, to keep its overhead and output small.
+They are **not** recorded in a default profiling run, to keep its overhead and output small.
 Enable them explicitly with:
+
+```bash
+scope-profiler run --enable-tag fine_grain my_gvec_script.py  # or --enable-tag '*'
+```
+
+or, within the script:
 
 ```python
 with ProfileManager.session(enable_tags=["fine_grain"]):  # or ["*"] for all opt-in tags
