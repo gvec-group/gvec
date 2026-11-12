@@ -184,6 +184,15 @@ def test_run_stages(suffix):
     assert Path(f"parameter_W7X_{suffix}_final.ini").exists()
 
 
+def test_run_timings():
+    """
+    Test that `--timings` writes the scope-profiler measurements
+    """
+    gvec.scripts.run.main(["parameter.toml", "--timings", "timings.h5"])
+
+    assert Path("timings.h5").exists()
+
+
 def test_picard_auto():
     """
     Test the if the picard_current auto mode achieves "zero" current

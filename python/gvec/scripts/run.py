@@ -3,6 +3,7 @@
 """The pyGVEC run script for running GVEC using stages and current optimization."""
 
 import argparse
+import contextlib
 import logging
 
 from pathlib import Path
@@ -11,6 +12,7 @@ from collections.abc import Sequence
 import numpy as np
 import xarray as xr
 import gvec
+from gvec.profiling import ProfileManager, FINE_GRAIN_TAG
 
 # === Argument Parser === #
 
@@ -85,6 +87,20 @@ parser.add_argument(
     default=0,
     help="keep intermediate results: -k for the last restarts of each stage , -kk for all intermediate results",
 )
+parser.add_argument(
+    "--timings",
+    nargs="?",
+    const=True,
+    default=None,
+    metavar="FILE",
+    help="profile the run with scope-profiler and save the measurements to FILE "
+    "(default: {ProjectName}_timings.h5)",
+)
+parser.add_argument(
+    "--timings-detail",
+    action="store_true",
+    help="also record fine-grained regions (implies --timings)",
+)
 
 # === Script === #
 
@@ -125,15 +141,28 @@ def main(args: Sequence[str] | argparse.Namespace | None = None):
     else:
         restart = None
 
-    run_with_stages = gvec.run(
-        parameters,
-        restart,
-        redirect_gvec_stdout=args.verbose < 3,
-        quiet=args.quiet,
-        parameter_format=args.param_type if args.param_type != "ini" else "toml",
-        keep_intermediates=keep_intermediates,
-        loglevel=loglevel,
-    )
+    timings = args.timings or args.timings_detail
+    if timings:
+        if timings is True:
+            timings = f"{parameters.get('ProjectName', 'GVEC')}_timings.h5"
+        profiling = ProfileManager.session(
+            file_path=timings,
+            enable_tags=[FINE_GRAIN_TAG] if args.timings_detail else None,
+            verbose=not args.quiet,
+        )
+    else:
+        profiling = contextlib.nullcontext()
+
+    with profiling:
+        run_with_stages = gvec.run(
+            parameters,
+            restart,
+            redirect_gvec_stdout=args.verbose < 3,
+            quiet=args.quiet,
+            parameter_format=args.param_type if args.param_type != "ini" else "toml",
+            keep_intermediates=keep_intermediates,
+            loglevel=loglevel,
+        )
 
     if args.diagnostics:
         diagnostics = xr.merge(
