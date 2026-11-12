@@ -10,6 +10,18 @@ This is independent of the `Profile` CMake build type (see [configuring compilat
 
 ## Enabling profiling
 
+### With `pygvec run`
+
+When running GVEC through the [pygvec CLI](/user/pygvecCLI.md), add the `--timings` option:
+
+```bash
+pygvec run parameter.toml --timings              # writes {ProjectName}_timings.h5
+pygvec run parameter.toml --timings=my_run.h5    # writes my_run.h5
+```
+
+Place `--timings` after the positional arguments (or use `--timings=FILE`), as otherwise the parameter file would be taken as FILE.
+Only the GVEC run itself is profiled: reading the parameter file, writing diagnostics (`-d`) and plotting (`-p`) are not.
+
 ### With the `scope-profiler` CLI
 
 The simplest option, which requires no changes to the script, is to run it through the `scope-profiler` CLI:
@@ -31,7 +43,8 @@ with ProfileManager.session():
     ...  # e.g. gvec.run(...)
 ```
 
-In both cases, at the end of the run the profiling data is written to `profiling_data.h5` (change it with `scope-profiler run -o ...` or `ProfileManager.session(file_path=...)`) and a per-region summary is printed.
+At the end of the run a per-region summary is printed (suppressed by `pygvec run -q`) and the profiling data is written to an HDF5 file: `{ProjectName}_timings.h5` with `pygvec run --timings`, otherwise `profiling_data.h5`.
+Choose another file with `--timings=FILE`, `scope-profiler run -o ...` or `ProfileManager.session(file_path=...)`.
 See the [`scope-profiler` documentation](https://max-models.github.io/scope-profiler/) for output formats, post-processing and further options.
 
 ### Fine-grained regions
@@ -41,6 +54,7 @@ They are **not** recorded in a default profiling run, to keep its overhead and o
 Enable them explicitly with:
 
 ```bash
+pygvec run parameter.toml --timings-detail   # implies --timings
 scope-profiler run --enable-tag fine_grain my_gvec_script.py  # or --enable-tag '*'
 ```
 

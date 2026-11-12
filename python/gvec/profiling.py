@@ -3,7 +3,8 @@
 """gvec.profiling - scope-profiler hooks shared across gvec
 
 The profiling regions placed throughout gvec are inert unless profiling is enabled, either by
-running the script with ``scope-profiler run`` or within ``with ProfileManager.session(): ...``.
+running GVEC with ``pygvec run --timings``, running the script with ``scope-profiler run``, or
+within ``with ProfileManager.session(): ...``.
 See the developer guide on profiling for the list of instrumented regions and the conventions
 for adding new ones.
 """
