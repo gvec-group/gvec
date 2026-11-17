@@ -94,7 +94,8 @@ parser.add_argument(
     default=None,
     metavar="FILE",
     help="profile the run with scope-profiler and save the measurements to FILE "
-    "(default: {ProjectName}_timings.h5)",
+    "(default: {ProjectName}_timings.h5); the summary's explanatory notes are "
+    "omitted, view them with `scope-profiler inspect FILE`",
 )
 parser.add_argument(
     "--timings-detail",
@@ -149,6 +150,7 @@ def main(args: Sequence[str] | argparse.Namespace | None = None):
             file_path=timings,
             enable_tags=[FINE_GRAIN_TAG] if args.timings_detail else None,
             verbose=not args.quiet,
+            suppress_notes=True,
         )
     else:
         profiling = contextlib.nullcontext()
