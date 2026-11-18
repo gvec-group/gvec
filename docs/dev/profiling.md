@@ -73,9 +73,11 @@ Nested regions are indented. Regions tagged `fine_grain` are only recorded when 
 
 | Region | Location | Tags |
 |---|---|---|
-| `run_stage` | `FreeBoundaryRun._run_stage` | |
-| &emsp;`free_boundary_loop` | loop over the free-boundary updates in `_run_stage` | |
-| &emsp;`solve_fixed_boundary_final` | final fixed-boundary minimization in `_run_stage` | |
+| `run_stage` | `FixedBoundaryRun._run_stage`, `FreeBoundaryRun._run_stage` | |
+| &emsp;`diag_stage_eval` | evaluation of the radial diagnostics of the stage in `FixedBoundaryRun._run_stage` | |
+| &emsp;`free_boundary_loop` | loop over the free-boundary updates in `FreeBoundaryRun._run_stage` | |
+| &emsp;`solve_fixed_boundary_final` | final fixed-boundary minimization in `FreeBoundaryRun._run_stage` | |
+| `bind` | `State.bind` (in `gvec.core.state._binding`): initialization of the FORTRAN library for a state | |
 | `update_diagnostics` | `FreeBoundaryRun._update_diagnostics` | `fine_grain` |
 | `get_B2_fp` | `_get_B2_fp` (in `gvec.core.run.free_boundary`) | |
 | &emsp;`eval_coil_field` | coil field at the plasma boundary | `fine_grain` |
