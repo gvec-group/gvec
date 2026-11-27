@@ -1,8 +1,8 @@
 # Copyright (c) 2025 GVEC Contributors, Max Planck Institute for Plasma Physics
 # License: MIT
-"""gist.py - generate GIST files to be used with GENE."""
+"""gist.py - generate GIST files to be used with GENE or GX."""
 
-from typing import Literal
+from typing import Literal, get_args
 from collections.abc import Sequence, Mapping
 from pathlib import Path
 import logging
@@ -64,12 +64,14 @@ parser.add_argument(
     default=None,
     help="number of grid points along the fieldline (default 128 (gene) or 129 (gx)), endpoint-exclusive for gene, endpoint-inclusive for gx",
 )
+RADIUS_TYPE = Literal["geometric", "cylindrical", "VMEC-like", "cross-section"]
+RADIUS_CHOICES = get_args(RADIUS_TYPE)
 parser.add_argument(
     "--radius",
     type=str,
-    choices=["geometric", "cylindrical", "VMEC-like", "cross-section"],
+    choices=RADIUS_CHOICES,
     default="geometric",
-    help="definition of the major radius to use: "
+    help="definition of the major/minor radius to use: "
     "'geometric' (default) uses the length of the magnetic axis (as in GVEC), "
     "and 'cylindrical'/'VMEC-like' uses the average RZ-cross-section area. "
     "'cross-section' uses the frame-dependent cross-section area, identical to 'cylindrical' for cylindrical coordinates.",
@@ -140,7 +142,7 @@ def determine_flip(state):
 
 
 def generate_fieldline_coordinates(
-    state, s0, gridpoints, n_pol, flip, alpha=0.0, boozer_kwargs={}, endpoint=False
+    state, s0, gridpoints, n_pol, flip, alpha, boozer_kwargs={}, endpoint=False
 ):
     rho = np.array([np.sqrt(s0)])  # radial position
     alpha = np.array([alpha])  # fieldline label
@@ -179,8 +181,8 @@ def compute_gist_quantities(
     target: Literal["gene", "gx"],
     ev,
     state,
-    radius_method: Literal["geometric", "VMEC-like"],
-    flip: None | Literal["pol", "tor", "both"],
+    radius_method: RADIUS_TYPE,
+    flip: Literal["none", "pol", "tor", "both"],
     npol: int,
 ):
     # === extract necessary quantities and convert to left-handed coordinates === #
@@ -196,7 +198,6 @@ def compute_gist_quantities(
         "diota_dr",
         "p",
         "dp_dr",
-        "r_minor",
         "Jac_B",
         "mod_B",
         "dmod_B_dr_B",
@@ -429,10 +430,10 @@ def gvec_to_gist(
     target: Literal["gene", "gx"],
     filename: str | Path,
     s0: float,
-    alpha: float = 0.0,
-    gridpoints: int = 128,
+    alpha: float,
+    gridpoints: int,
     n_pol: int = 1,
-    radius: Literal["geometric", "VMEC-like"] = "geometric",
+    radius: RADIUS_TYPE = "geometric",
     flip: Literal["auto", "none", "pol", "tor", "both"] = "auto",
     plotfile: str | Path | None = None,
     boozer_kwargs={},
@@ -442,10 +443,10 @@ def gvec_to_gist(
     # === parse arguments === #
     if target not in ("gene", "gx"):
         raise ValueError("target must be 'gene' or 'gx'")
-    if radius not in ("geometric", "VMEC-like"):
-        raise ValueError("radius must be 'geometric' or 'VMEC-like'")
+    if radius not in RADIUS_CHOICES:
+        raise ValueError(f"radius must be one of {', '.join(RADIUS_CHOICES)}, got '{radius}'")
     if flip not in ("auto", "none", "pol", "tor", "both"):
-        raise ValueError("flip must be 'auto', 'none', 'pol', 'tor' or 'both'")
+        raise ValueError(f"flip must be 'auto', 'none', 'pol', 'tor' or 'both', got '{flip}'")
     if not (0 < s0 <= 1):
         raise ValueError("s0 must be in (0, 1]")
     if not (isinstance(filename, str) or isinstance(filename, Path)):

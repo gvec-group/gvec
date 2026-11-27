@@ -21,6 +21,7 @@ subparsers = parser.add_subparsers(
     description="which mode/subcommand to run",
     dest="mode",
     metavar="MODE",
+    required=True,
 )
 parser.add_argument(
     "-V",

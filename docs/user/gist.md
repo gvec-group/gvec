@@ -297,9 +297,10 @@ $$
 A &= \frac{1}{2\pi} \int \frac{1}{R} \dd{V} \\
 r_\text{minor} &= \sqrt{\frac{A}{\pi}} \\
 r_\text{major} &= \frac{V}{2\pi A},
+\end{align}
 $$
 
-where $A$ is the average are of the $RZ$ cross-section.
+where $A$ is the average area of the $RZ$ cross-section.
 
 Another alternative is available with `--radius=cross-section`:
 
@@ -316,7 +317,7 @@ Note that this depends on the definition of the cross-sections (i.e. the *frame*
 This means the exact same geometry, represented in different coordinates, would yield a different major and minor radius!
 This definition is equal to `--radius=cylindrical` only in the case of cylindrical coordinates.
 
-# GIST for GENE
+## GIST for GENE
 
 The GIST format for GENE contains the Fortran namelist `parameters` with:
 * `s0` $= \rho_0^2$
@@ -330,7 +331,7 @@ The GIST format for GENE contains the Fortran namelist `parameters` with:
 * `n0_global` $= N_{FP}$
 * `beta` $= \hat{\beta}$
 
-followed by whitespace separated columns (TSV) of
+followed by whitespace separated columns of
 1) $\hat{g}^{11}$
 2) $\hat{g}^{12}$
 3) $\hat{g}^{22}$
@@ -342,11 +343,11 @@ followed by whitespace separated columns (TSV) of
 
 which are evaluated at `gridpoints` equidistantly spaced points in $\phi_\alpha\in\left[-n_\text{pol}\pi,n_\text{pol}\pi\right)$ for a fixed $\rho=\rho_0$ and $\alpha$.
 
-# GIST for GX
+## GIST for GX
 :::{versionadded} 1.6
 :::
 
-The GIST format for GX starts with a table of tab separated values (TSV) for the fieldline data, followed by key value pairs.
+The GIST format for GX starts with a table of whitespace separated values for the fieldline data, followed by key value pairs.
 
 The fieldline data consists of nine columns, with each row corresponding to a point along the fieldline. The columns are as follows:
 1. `theta/npol`
