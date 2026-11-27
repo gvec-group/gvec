@@ -67,11 +67,12 @@ parser.add_argument(
 parser.add_argument(
     "--radius",
     type=str,
-    choices=["geometric", "VMEC-like"],
+    choices=["geometric", "cylindrical", "VMEC-like", "cross-section"],
     default="geometric",
     help="definition of the major radius to use: "
     "'geometric' (default) uses the length of the magnetic axis (as in GVEC), "
-    "and 'VMEC-like' uses the average cross-section area (similar to VMEC, frame dependent!).",
+    "and 'cylindrical'/'VMEC-like' uses the average RZ-cross-section area. "
+    "'cross-section' uses the frame-dependent cross-section area, identical to 'cylindrical' for cylindrical coordinates.",
 )
 parser.add_argument(
     "--MNfactor",
@@ -230,18 +231,21 @@ def compute_gist_quantities(
         state.compute(ev, "r_minor", "r_major")
         a = ev.r_minor.item()
         rmajor = ev.r_major.item()
-    elif radius_method == "VMEC-like":
-        if state.parameters.get("which_hmap", 1) != 1:
-            logger.warning(
-                "Using non-cylindrical coordinates, but VMEC-like major/minor radius calculation, which is frame dependent!"
-            )
+    elif radius_method in ["cylindrical", "VMEC-like"]:
+        aux = state.evaluate("pos", "V", "Jac", rho="int", theta="int", zeta="int")
+        R = np.sqrt(aux.pos.sel(xyz="x") ** 2 + aux.pos.sel(xyz="y") ** 2)
+        A = gvec.volume_integral(aux.Jac / R) / (2 * np.pi)
+        a = np.sqrt(A / np.pi).item()
+        rmajor = (aux.V / (2 * np.pi * A)).item()
+    elif radius_method == "cross-section":
+        # not frame independent, but gives the same result as cylindrical for cylindrical coordinates
         aux = state.evaluate("Jac_l", "V", rho="int", theta="int", zeta="int")
-        surface_area = gvec.volume_integral(aux.Jac_l) / (2 * np.pi)
-        a = np.sqrt(surface_area / np.pi).item()
-        rmajor = (aux.V / (2 * np.pi * surface_area)).item()
+        A = gvec.volume_integral(aux.Jac_l) / (2 * np.pi)
+        a = np.sqrt(A / np.pi).item()
+        rmajor = (aux.V / (2 * np.pi * A)).item()
     else:
         raise ValueError(
-            f"radius_method must be 'geometric' or 'VMEC-like', got '{radius_method}'"
+            f"radius_method must be 'geometric', 'cylindrical' / 'VMEC-like', or 'cross-section', got '{radius_method}'"
         )
 
     # === flipping coordinates === #

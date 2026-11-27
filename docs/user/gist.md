@@ -290,7 +290,18 @@ r_\text{minor} &= \sqrt{\frac{V}{\pi L_\text{axis}}}
 \end{align}
 $$
 
-An alternative definition, intended for comparison with VMEC is available with `--radius=VMEC-like`:
+An alternative definition, intended for comparison with VMEC is available with `--radius=cylindrical` (or `--radius=VMEC-like`):
+
+$$
+\begin{align}
+A &= \frac{1}{2\pi} \int \frac{1}{R} \dd{V} \\
+r_\text{minor} &= \sqrt{\frac{A}{\pi}} \\
+r_\text{major} &= \frac{V}{2\pi A},
+$$
+
+where $A$ is the average are of the $RZ$ cross-section.
+
+Another alternative is available with `--radius=cross-section`:
 
 $$
 \begin{align}
@@ -302,7 +313,8 @@ $$
 
 where $\Jac_l$ is the logical (or poloidal) Jacobian determinant and $A$ is the average area of the cross-section.
 Note that this depends on the definition of the cross-sections (i.e. the *frame*)!
-This means the exact same geometry, represented in different coordinates, would yield a different major and minor radius! Equal to definition in VMEC only if cylinder coordinates are used.
+This means the exact same geometry, represented in different coordinates, would yield a different major and minor radius!
+This definition is equal to `--radius=cylindrical` only in the case of cylindrical coordinates.
 
 # GIST for GENE
 
