@@ -553,6 +553,7 @@ class TestToCAS3D(BaseTestPost):
 
 @pytest.mark.pygvec
 @pytest.mark.converter_stage
+@pytest.mark.parametrize("target", ["gene", "gx"])
 class TestToGIST(BaseTestPost):
     exec = ["pygvec", "to-gist"]
 
@@ -561,16 +562,19 @@ class TestToGIST(BaseTestPost):
         return "to_gist"
 
     @pytest.fixture
-    def args(self):
+    def args(self, target):
         return [
+            target,
             "--rho", "0.5",
             "--MNfactor", "2",
             "--flip", "tor",
             "--projectname", "TestGIST",
+            "--plot",
         ]  # fmt: skip
 
     def test_post(
         self,
+        target,
         testgroup,
         testcase,
         binpath,
@@ -599,19 +603,60 @@ class TestToGIST(BaseTestPost):
             lines = file.readlines()
             assert len(lines) == 0, f"non-empty stderr:\n{''.join(lines)}"
 
-        assert Path("TestGIST_s025.gist.txt").exists()
-        with open("TestGIST_s025.gist.txt") as file:
+        assert Path(f"TestGIST_s025.gist-{target}.txt").exists()
+        assert Path(f"TestGIST_s025.gist-{target}.png").exists()
+
+        if target == "gene":
+            self.check_gene()
+        elif target == "gx":
+            self.check_gx()
+
+    def check_gene(self):
+        with open("TestGIST_s025.gist-gene.txt") as file:
             nml = f90nml.read(file)
             assert {"parameters"} == set(nml.keys())
             assert {"s0", "my_dpdx", "q0", "shat", "gridpoints", "n_pol"} <= set(
                 nml["parameters"].keys()
             )
-        with open("TestGIST_s025.gist.txt") as file:
+        with open("TestGIST_s025.gist-gene.txt") as file:
             for line in file:
                 if line.strip() == "/":
                     break
             data = np.loadtxt(file)
             assert data.shape == (nml["parameters"]["gridpoints"], 8)
+
+    def check_gx(self):
+        params = {}
+        with open("TestGIST_s025.gist-gx.txt", "r") as f:
+            content = f.read()
+            for m in re.finditer(r"(\S+)\s*=\s*(\S+)", content):
+                params[m.group(1)] = m.group(2)
+
+        keys = [
+            "ntheta",
+            "npol",
+            "desired_normalized_toroidal_flux",
+            "q",
+            "shat",
+            "alpha",
+            "Rmaj",
+            "nfp",
+            "zeta_center",
+            "drhodpsi",
+            "gradpar",
+        ]
+        assert set(params.keys()) == set(keys)
+        for key in keys:
+            assert re.match(r"-?\d+\.?\d*", params[key])
+
+        ntheta = int(params["ntheta"])
+        assert ntheta == 129  # default value
+
+        data = np.loadtxt("TestGIST_s025.gist-gx.txt", max_rows=ntheta)
+        assert data.shape == (ntheta, 9)
+        assert np.sum(np.isnan(data)) == 0
+        assert np.isclose(data[0, 0], -np.pi)
+        assert np.isclose(data[-1, 0], np.pi)
 
 
 @pytest.mark.pygvec

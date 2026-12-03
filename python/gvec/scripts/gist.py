@@ -1,8 +1,8 @@
 # Copyright (c) 2025 GVEC Contributors, Max Planck Institute for Plasma Physics
 # License: MIT
-"""gist.py - generate GIST files to be used with GENE."""
+"""gist.py - generate GIST files to be used with GENE or GX."""
 
-from typing import Literal
+from typing import Literal, get_args
 from collections.abc import Sequence, Mapping
 from pathlib import Path
 import logging
@@ -13,12 +13,19 @@ import re
 import numpy as np
 import xarray as xr
 import f90nml
+import matplotlib.pyplot as plt
 
 import gvec
 
 parser = argparse.ArgumentParser(
     prog="pygvec-to-gist",
-    description="Produce a GENE-GIST input file from a GVEC state.",
+    description="Produce a GIST file (for GENE or GX) from a GVEC state.",
+)
+parser.add_argument(
+    "target",
+    type=str,
+    choices=["gene", "gx"],
+    help="target gyrokinetic code / GIST format: 'gene' or 'gx'",
 )
 parser.add_argument(
     "--rundir",
@@ -54,8 +61,20 @@ parser.add_argument(
 parser.add_argument(
     "--gridpoints",
     type=int,
-    default=128,
-    help="number of grid points along the fieldline (default 128)",
+    default=None,
+    help="number of grid points along the fieldline (default 128 (gene) or 129 (gx)), endpoint-exclusive for gene, endpoint-inclusive for gx",
+)
+RADIUS_TYPE = Literal["geometric", "cylindrical", "VMEC-like", "cross-section"]
+RADIUS_CHOICES = get_args(RADIUS_TYPE)
+parser.add_argument(
+    "--radius",
+    type=str,
+    choices=RADIUS_CHOICES,
+    default="geometric",
+    help="definition of the major/minor radius to use: "
+    "'geometric' (default) uses the length of the magnetic axis (as in GVEC), "
+    "and 'cylindrical'/'VMEC-like' uses the average RZ-cross-section area. "
+    "'cross-section' uses the frame-dependent cross-section area, identical to 'cylindrical' for cylindrical coordinates.",
 )
 parser.add_argument(
     "--MNfactor",
@@ -67,21 +86,21 @@ parser.add_argument(
     "-x",
     "--flip",
     choices=["auto", "none", "pol", "tor", "both"],
-    default="auto",
-    help="flip the poloidal or toroidal direction with respect to GVEC's Boozer coordinates; 'auto' determines the necessary flips to get positive toroidal and poloidal flux (default: 'auto')",
+    default=None,
+    help="flip the poloidal or toroidal direction with respect to GVEC's Boozer coordinates; 'auto' determines the necessary flips to get positive toroidal and poloidal flux (default: 'auto' for gene, 'tor' for gx)",
 )
 parser.add_argument(
     "-o",
     "--outputfile",
     type=Path,
-    help="output file name (default: '{projectname}_s{s}.gist.txt')",
+    help="output file name (default: '{projectname}_s{s}.gist-{target}.txt')",
     default=None,
 )
 parser.add_argument(
     "-p",
     "--plot",
     action="store_true",
-    help="plot the output quantities ('{projectname}_s{s}.gist.png')",
+    help="plot the output quantities ('{projectname}_s{s}.gist-{target}.png')",
 )
 parser.add_argument(
     "--projectname",
@@ -123,12 +142,12 @@ def determine_flip(state):
 
 
 def generate_fieldline_coordinates(
-    state, s0, gridpoints, n_pol, flip, alpha=0.0, boozer_kwargs={}
+    state, s0, gridpoints, n_pol, flip, alpha, boozer_kwargs={}, endpoint=False
 ):
     rho = np.array([np.sqrt(s0)])  # radial position
     alpha = np.array([alpha])  # fieldline label
     # (poloidal) angle along the fieldline
-    theta_B = np.linspace(-np.pi * n_pol, np.pi * n_pol, gridpoints, endpoint=False)
+    theta_B = np.linspace(-np.pi * n_pol, np.pi * n_pol, gridpoints, endpoint=endpoint)
 
     # flip theta_B: [-pi, pi) -> [pi, -pi)
     # this does not change the coordinate, only the order of evaluation
@@ -158,7 +177,14 @@ def generate_fieldline_coordinates(
     return ev
 
 
-def compute_gist_quantities(ev, state, flip):
+def compute_gist_quantities(
+    target: Literal["gene", "gx"],
+    ev,
+    state,
+    radius_method: RADIUS_TYPE,
+    flip: Literal["none", "pol", "tor", "both"],
+    npol: int,
+):
     # === extract necessary quantities and convert to left-handed coordinates === #
 
     logger = logging.getLogger(__name__)
@@ -172,7 +198,6 @@ def compute_gist_quantities(ev, state, flip):
         "diota_dr",
         "p",
         "dp_dr",
-        "r_minor",
         "Jac_B",
         "mod_B",
         "dmod_B_dr_B",
@@ -187,7 +212,7 @@ def compute_gist_quantities(ev, state, flip):
 
     rho = ev.rho.item()
     theta = ev.theta_B
-    a = ev.r_minor.item()
+    alpha = ev.alpha.item()
     iota = ev.iota.item()
     diota_dr = ev.diota_dr.item()
     p = ev.p.item()
@@ -202,6 +227,27 @@ def compute_gist_quantities(ev, state, flip):
     mu0 = ev.mu0.item()
     modB = ev.mod_B
     Jac_B = ev.Jac_B  # only used for assertion
+
+    if radius_method == "geometric":
+        state.compute(ev, "r_minor", "r_major")
+        a = ev.r_minor.item()
+        rmajor = ev.r_major.item()
+    elif radius_method in ["cylindrical", "VMEC-like"]:
+        aux = state.evaluate("pos", "V", "Jac", rho="int", theta="int", zeta="int")
+        R = np.sqrt(aux.pos.sel(xyz="x") ** 2 + aux.pos.sel(xyz="y") ** 2)
+        A = gvec.volume_integral(aux.Jac / R) / (2 * np.pi)
+        a = np.sqrt(A / np.pi).item()
+        rmajor = (aux.V / (2 * np.pi * A)).item()
+    elif radius_method == "cross-section":
+        # not frame independent, but gives the same result as cylindrical for cylindrical coordinates
+        aux = state.evaluate("Jac_l", "V", rho="int", theta="int", zeta="int")
+        A = gvec.volume_integral(aux.Jac_l) / (2 * np.pi)
+        a = np.sqrt(A / np.pi).item()
+        rmajor = (aux.V / (2 * np.pi * A)).item()
+    else:
+        raise ValueError(
+            f"radius_method must be 'geometric', 'cylindrical' / 'VMEC-like', or 'cross-section', got '{radius_method}'"
+        )
 
     # === flipping coordinates === #
 
@@ -251,35 +297,77 @@ def compute_gist_quantities(ev, state, flip):
     warning_assert_allclose(logger, "Jac", Jac, Jac_B / (rho * iota * a**3))
 
     Bref = 2 * Phi_edge / a**2
+    logger.debug(f"Bref = {Bref} T")
     L1 = -1 / (Bref * rho * iota)
     L1 *= dmodB_dalpha + dmodB_dphi * ((grr * gap - gra * grp) / (grr * gaa - gra * gra))
     L2 = 1 / Bref
     L2 *= dmodB_drhoa + dmodB_dphi * ((gaa * grp - gra * gap) / (grr * gaa - gra * gra))
-    bhat = modB / Bref
-    bhat_phi = dmodB_dphi / Bref
     q0 = 1 / iota
     shat = -rho / iota * diota_dr
-    betahat = p * mu0 / Bref**2
-    phat = -(a**4) * mu0 / (2 * Phi_edge * np.abs(Phi_edge)) * dp_dr
+    if target == "gene":
+        bhat = modB / Bref
+        bhat_phi = dmodB_dphi / Bref
+        betahat = p * mu0 / Bref**2
+        phat = -(a**4) * mu0 / (2 * Phi_edge * np.abs(Phi_edge)) * dp_dr
 
-    params = dict(
-        s0=rho**2,  # radial position in normalized toroidal flux
-        my_dpdx=phat,
-        q0=q0,  # safety factor
-        shat=shat,
-        Lref=a,  # effective minor radius
-        Bref=Bref,  # reference magnetic field
-        n0_global=state.nfp,  # number of field periods
-        beta=betahat,  # plasma beta / normalized pressure
-        # gridpoints, n_pol - added later
-    )
-    data = np.array([g11, g12, g22, bhat, Jac, L2, -L1, bhat_phi])
+        params = dict(
+            s0=rho**2,  # radial position in normalized toroidal flux
+            my_dpdx=phat,
+            q0=q0,  # safety factor
+            shat=shat,
+            Lref=a,  # effective minor radius
+            Bref=Bref,  # reference magnetic field
+            n0_global=state.nfp,  # number of field periods
+            beta=betahat,  # plasma beta / normalized pressure
+            gridpoints=theta.size,  # number of points along fieldline / parallel resolution
+            n_pol=npol,  # number of poloidal turns
+        )
+        params["!alpha"] = alpha  # fieldline label
+        params["!gvec_version"] = gvec.__version__
+        params["!gvec_projectname"] = state.name  # project name of the input GVEC state
+        params["!gvec_datetime"] = datetime.datetime.now().isoformat(
+            sep=" ", timespec="seconds"
+        )
+        params["!gvec_flip"] = flip
+        data = np.array([g11, g12, g22, bhat, Jac, L2, -L1, bhat_phi])
+    elif target == "gx":
+        theta_npol = theta / npol
+        Bhat = modB / Bref
+        bmag = np.abs(Bhat)
+        sigma = Phi_edge / np.abs(Phi_edge)
+        logger.debug(f"Phi_edge = {Phi_edge} → sigma = {sigma}")
+        gds21 = -sigma * shat * g12
+        gds22 = shat**2 * g11
+        gds2 = g22
+        gbdrift = -2 * sigma * L2 / np.abs(Bhat)
+        gbdrift0 = 2 * shat * L1 / np.abs(Bhat)
+        dpdx = -mu0 * a**4 * dp_dr / (2 * Phi_edge**2)
+        cvdrift = -2 * sigma * L2 / np.abs(Bhat) + dpdx / Bhat**2
+        # cvdrift0 = gbdrift0
+        grho = np.sqrt(g11)
+        drhodpsi = 1 / (2 * rho * np.abs(Phi_edge))
+        gradpar = np.mean(1 / (np.abs(Jac) * Bhat**2)).item()
+
+        params = dict(
+            ntheta=theta.size,
+            npol=npol,
+            desired_normalized_toroidal_flux=rho**2,
+            q=q0,
+            shat=shat,
+            alpha=alpha,
+            Rmaj=rmajor,
+            nfp=state.nfp,
+            zeta_center=alpha * q0,
+            drhodpsi=drhodpsi,
+            gradpar=gradpar,
+        )
+        data = np.array(
+            [theta_npol, bmag, grho, gds2, gds21, gds22, gbdrift, gbdrift0, cvdrift]
+        )
     return params, data
 
 
-def plot_gist(projectname: str, params: Mapping, data: np.ndarray):
-    import matplotlib.pyplot as plt
-
+def plot_gene(projectname: str, params: Mapping, data: np.ndarray):
     n_pol = params["n_pol"]
     gridpoints = params["gridpoints"]
     s = params["s0"]
@@ -294,7 +382,7 @@ def plot_gist(projectname: str, params: Mapping, data: np.ndarray):
         r"$-L_1$",
         r"$\frac{\partial B}{\partial \theta}/B_{ref}$",
     ]
-    theta = np.linspace(-np.pi * n_pol, np.pi * n_pol, gridpoints)
+    theta = np.linspace(-np.pi * n_pol, np.pi * n_pol, gridpoints, endpoint=False)
     fig, axs = plt.subplots(2, 4, figsize=(12, 4), layout="constrained", sharex=True)
     for ax, name, d in zip(axs.ravel(), names, data):
         ax.plot(theta, d, "k-")
@@ -304,17 +392,48 @@ def plot_gist(projectname: str, params: Mapping, data: np.ndarray):
             xticks=np.linspace(-np.pi * n_pol, np.pi * n_pol, 5),
             xticklabels=[f"${x:.1f}\\pi$" for x in np.linspace(-n_pol, n_pol, 5)],
         )
-    fig.suptitle(f"GENE-GIST output for {projectname} at $s={s:.2f}$")
+    fig.suptitle(f"GIST-GENE output for {projectname} at $s={s:.2f}$")
+    return fig
+
+
+def plot_gx(projectname: str, params: Mapping, data: np.ndarray):
+    npol = params["npol"]
+    ntheta = params["ntheta"]
+    s = params["desired_normalized_toroidal_flux"]
+
+    names = [
+        r"$\hat{B}$",
+        r"grho",
+        r"gds2",
+        r"gds21",
+        r"gds22",
+        r"gbdrift",
+        r"gbdrift0",
+        r"cvdrift",
+    ]
+    theta = np.linspace(-np.pi * npol, np.pi * npol, ntheta, endpoint=True)
+    fig, axs = plt.subplots(2, 4, figsize=(12, 4), layout="constrained", sharex=True)
+    for ax, name, d in zip(axs.ravel(), names, data[1:]):
+        ax.plot(theta, d, "k-")
+        ax.set(
+            title=name,
+            xlabel=r"$\theta$",
+            xticks=np.linspace(-np.pi * npol, np.pi * npol, 5),
+            xticklabels=[f"${x:.1f}\\pi$" for x in np.linspace(-npol, npol, 5)],
+        )
+    fig.suptitle(f"GIST-GX output for {projectname} at $s={s:.2f}$")
     return fig
 
 
 def gvec_to_gist(
     state: gvec.State,
+    target: Literal["gene", "gx"],
     filename: str | Path,
     s0: float,
-    alpha: float = 0.0,
-    gridpoints: int = 128,
+    alpha: float,
+    gridpoints: int,
     n_pol: int = 1,
+    radius: RADIUS_TYPE = "geometric",
     flip: Literal["auto", "none", "pol", "tor", "both"] = "auto",
     plotfile: str | Path | None = None,
     boozer_kwargs={},
@@ -322,8 +441,12 @@ def gvec_to_gist(
     logger = logging.getLogger(__name__)
 
     # === parse arguments === #
+    if target not in ("gene", "gx"):
+        raise ValueError("target must be 'gene' or 'gx'")
+    if radius not in RADIUS_CHOICES:
+        raise ValueError(f"radius must be one of {', '.join(RADIUS_CHOICES)}, got '{radius}'")
     if flip not in ("auto", "none", "pol", "tor", "both"):
-        raise ValueError("flip must be 'auto', 'none', 'pol', 'tor' or 'both'")
+        raise ValueError(f"flip must be 'auto', 'none', 'pol', 'tor' or 'both', got '{flip}'")
     if not (0 < s0 <= 1):
         raise ValueError("s0 must be in (0, 1]")
     if not (isinstance(filename, str) or isinstance(filename, Path)):
@@ -332,34 +455,48 @@ def gvec_to_gist(
     if flip == "auto":
         flip = determine_flip(state)
         logger.info(f"determined flip='{flip}' for positive fluxes")
-    ev = generate_fieldline_coordinates(
-        state, s0, gridpoints, n_pol, flip, alpha, boozer_kwargs=boozer_kwargs
-    )
-    logger.info("generated fieldline coordinates")
 
-    params, data = compute_gist_quantities(ev, state, flip)
-    params["gridpoints"] = gridpoints  # number of points along fieldline / parallel resolution
-    params["n_pol"] = n_pol  # number of poloidal turns
-    params["!alpha"] = alpha  # fieldline label
-    params["!gvec_version"] = gvec.__version__
-    params["!gvec_projectname"] = state.name  # project name of the input GVEC state
-    params["!gvec_datetime"] = datetime.datetime.now().isoformat(sep=" ", timespec="seconds")
-    params["!gvec_flip"] = flip
+    logger.info("generating fieldline coordinates")
+    if target == "gene":
+        ev = generate_fieldline_coordinates(
+            state, s0, gridpoints, n_pol, flip, alpha, boozer_kwargs=boozer_kwargs
+        )
+    elif target == "gx":
+        if gridpoints % 2 != 1:
+            logger.warning(
+                f"Number of points in parallel direction (gridpoints, ntheta) is {gridpoints}, which is not odd!"
+            )
+        ev = generate_fieldline_coordinates(
+            state,
+            s0,
+            gridpoints,
+            n_pol,
+            flip,
+            alpha,
+            boozer_kwargs=boozer_kwargs,
+            endpoint=True,
+        )
+    logger.info("done")
+
+    params, data = compute_gist_quantities(target, ev, state, radius, flip, n_pol)
     logger.info("computed GIST quantities")
-
     if plotfile is not None:
-        try:
-            import matplotlib.pyplot
-        except ImportError:
-            logger.error("matplotlib not available, unable to generate plot")
-        else:
-            plot_gist(state.name, params, data).savefig(plotfile)
-            logger.info(f"saved plot to '{plotfile}'")
+        if target == "gene":
+            plot_gene(state.name, params, data).savefig(plotfile)
+        elif target == "gx":
+            plot_gx(state.name, params, data).savefig(plotfile)
+        logger.info(f"saved plot to '{plotfile}'")
 
-    nml = f90nml.Namelist(dict(parameters=params))
-    with open(filename, "w") as file:
-        nml.write(file)
-        np.savetxt(file, np.asarray(data).T, fmt="%20.10E", delimiter="")
+    if target == "gene":
+        nml = f90nml.Namelist(dict(parameters=params))
+        with open(filename, "w") as file:
+            nml.write(file)
+            np.savetxt(file, np.asarray(data).T, fmt="%20.10E", delimiter="")
+    elif target == "gx":
+        with open(filename, "w") as file:
+            np.savetxt(file, np.asarray(data).T, fmt="%20.10E", delimiter="")
+            for key, value in params.items():
+                file.write(f"{key} = {value}\n")
     logger.info(f"wrote GIST file to '{filename}'")
 
 
@@ -404,21 +541,39 @@ def main(args: Sequence[str] | argparse.Namespace | None = None):
     else:
         raise ValueError(f"unable to parse alpha value '{args.alpha}'")
 
+    if args.gridpoints is None:
+        if args.target == "gene":
+            args.gridpoints = 128
+        elif args.target == "gx":
+            args.gridpoints = 129
+        logger.info(f"using default gridpoints={args.gridpoints}")
+
+    if args.flip is None:
+        if args.target == "gene":
+            args.flip = "auto"
+        elif args.target == "gx":
+            args.flip = "tor"
+        logger.info(f"using default flip='{args.flip}'")
+
     if args.projectname is None:
         args.projectname = state.name
     if args.outputfile is None:
-        args.outputfile = f"{args.projectname}_s{int(s * 100):03d}.gist.txt"
+        args.outputfile = f"{args.projectname}_s{int(s * 100):03d}.gist-{args.target}.txt"
 
-    plotfile = f"{args.projectname}_s{int(s * 100):03d}.gist.png" if args.plot else None
+    plotfile = (
+        f"{args.projectname}_s{int(s * 100):03d}.gist-{args.target}.png" if args.plot else None
+    )
 
     gvec_to_gist(
         state=state,
+        target=args.target,
         filename=args.outputfile,
         s0=s,
         alpha=alpha,
         gridpoints=args.gridpoints,
         n_pol=args.npol,
         flip=args.flip,
+        radius=args.radius,
         plotfile=plotfile,
         boozer_kwargs=dict(MNfactor=args.MNfactor),
     )
