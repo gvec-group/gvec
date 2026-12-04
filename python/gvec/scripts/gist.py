@@ -275,11 +275,11 @@ def compute_gist_quantities(
     dmodB_dalpha = -dmodB_dzeta
     dmodB_dphi = dmodB_dtheta + 1 / iota * dmodB_dzeta
 
-    grr = xr.dot(grad_rho, grad_rho, dims="xyz")  # g^{\rho\rho}
-    gra = xr.dot(grad_rho, grad_alpha, dims="xyz")  # g^{\rho\alpha}
-    grp = xr.dot(grad_rho, grad_phi, dims="xyz")  # g^{\rho\phi_\alpha}
-    gap = xr.dot(grad_alpha, grad_phi, dims="xyz")  # g^{\alpha\phi_\alpha}
-    gaa = xr.dot(grad_alpha, grad_alpha, dims="xyz")  # g^{\alpha\alpha}
+    grr = xr.dot(grad_rho, grad_rho, dim="xyz")  # g^{\rho\rho}
+    gra = xr.dot(grad_rho, grad_alpha, dim="xyz")  # g^{\rho\alpha}
+    grp = xr.dot(grad_rho, grad_phi, dim="xyz")  # g^{\rho\phi_\alpha}
+    gap = xr.dot(grad_alpha, grad_phi, dim="xyz")  # g^{\alpha\phi_\alpha}
+    gaa = xr.dot(grad_alpha, grad_alpha, dim="xyz")  # g^{\alpha\alpha}
 
     # === GIST quantities === #
 
@@ -287,11 +287,11 @@ def compute_gist_quantities(
     ngrad_x2 = a * rho * iota * grad_alpha
     ngrad_x3 = a * grad_phi
 
-    g11 = xr.dot(ngrad_x1, ngrad_x1, dims="xyz")
+    g11 = xr.dot(ngrad_x1, ngrad_x1, dim="xyz")
     warning_assert_allclose(logger, "g11", g11, a**2 * grr)
-    g12 = xr.dot(ngrad_x1, ngrad_x2, dims="xyz")
+    g12 = xr.dot(ngrad_x1, ngrad_x2, dim="xyz")
     warning_assert_allclose(logger, "g12", g12, a**2 * rho * iota * gra)
-    g22 = xr.dot(ngrad_x2, ngrad_x2, dims="xyz")
+    g22 = xr.dot(ngrad_x2, ngrad_x2, dim="xyz")
     warning_assert_allclose(logger, "g22", g22, a**2 * rho**2 * iota**2 * gaa)
     Jac = 1 / xr.dot(ngrad_x1, xr.cross(ngrad_x2, ngrad_x3, dim="xyz"), dim="xyz")
     warning_assert_allclose(logger, "Jac", Jac, Jac_B / (rho * iota * a**3))
