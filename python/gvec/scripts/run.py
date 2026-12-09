@@ -88,19 +88,14 @@ parser.add_argument(
     help="keep intermediate results: -k for the last restarts of each stage , -kk for all intermediate results",
 )
 parser.add_argument(
+    "-t",
     "--timings",
-    nargs="?",
-    const=True,
-    default=None,
-    metavar="FILE",
-    help="profile the run with scope-profiler and save the measurements to FILE "
-    "(default: {ProjectName}_timings.h5); the summary's explanatory notes are "
-    "omitted, view them with `scope-profiler inspect FILE`",
-)
-parser.add_argument(
-    "--timings-detail",
-    action="store_true",
-    help="also record fine-grained regions (implies --timings)",
+    action="count",
+    default=0,
+    help="profile the run with scope-profiler and save the measurements to "
+    "{ProjectName}_timings.h5: -t for the main regions, -tt to also record fine-grained "
+    "regions; the summary's explanatory notes are omitted, view them with "
+    "`scope-profiler inspect {ProjectName}_timings.h5`",
 )
 
 # === Script === #
@@ -142,13 +137,10 @@ def main(args: Sequence[str] | argparse.Namespace | None = None):
     else:
         restart = None
 
-    timings = args.timings or args.timings_detail
-    if timings:
-        if timings is True:
-            timings = f"{parameters.get('ProjectName', 'GVEC')}_timings.h5"
+    if args.timings:
         profiling = ProfileManager.session(
-            file_path=timings,
-            enable_tags=[FINE_GRAIN_TAG] if args.timings_detail else None,
+            file_path=f"{parameters.get('ProjectName', 'GVEC')}_timings.h5",
+            enable_tags=[FINE_GRAIN_TAG] if args.timings >= 2 else None,
             verbose=not args.quiet,
             suppress_notes=True,
         )

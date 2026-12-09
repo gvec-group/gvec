@@ -186,11 +186,11 @@ def test_run_stages(suffix):
 
 def test_run_timings():
     """
-    Test that `--timings` writes the scope-profiler measurements
+    Test that `--timings` writes the scope-profiler measurements to `{ProjectName}_timings.h5`
     """
-    gvec.scripts.run.main(["parameter.toml", "--timings", "timings.h5"])
+    gvec.scripts.run.main(["parameter.toml", "--timings"])
 
-    assert Path("timings.h5").exists()
+    assert Path("W7X_toml_timings.h5").exists()
 
 
 def test_picard_auto():
