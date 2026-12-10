@@ -6,7 +6,6 @@ from collections.abc import Mapping
 from scipy.constants import mu_0
 from pandas import read_csv
 from tqdm import tqdm
-import time
 import logging
 import shutil
 from datetime import datetime
@@ -525,7 +524,6 @@ class FreeBoundaryRun(AbstractRun):
                             logger.info(
                                 f"force ratio {self._resolved_force_ratio:.2e}, limit {force_ratio_limit:.2e}"
                             )
-                            t_fb_0 = time.time()
 
                             # Step-size dt is reduced if the moving average of the target increases until the minimum step-size is reached,
                             # otherwise it is increased. However, some algorithms such as BFGS also perform step-size estimations, which overwrite
@@ -600,8 +598,6 @@ class FreeBoundaryRun(AbstractRun):
                                 B_ext_2, B_coils, B_plas_ext, fb_update, dt
                             )
 
-                            t_fb_1 = time.time()
-                            logger.info(f"Time for free boundary update: {t_fb_1 - t_fb_0:.4}s")
                             reset_minimizer = False
                             self.iters_used = self.state.get_iterations()
                             if self.state.I_tor is None:
@@ -936,7 +932,6 @@ def _get_B2_fp(
 
     # main BIEST calculation
     with ProfileManager.region("call_BIEST", tags=[FINE_GRAIN_TAG, "biest"]):
-        time_0 = time.time()
         B_plas_ext = get_B_ext_plasma(
             boundary_biest,
             state.nfp,
@@ -944,8 +939,6 @@ def _get_B2_fp(
             I_tor * mu_0,
             digits=digits,
         )
-        time_1 = time.time()
-        logger.info(f"time for BIEST: {time_1 - time_0:.3}s for {ntheta * nzeta} points")
         if state.clockwise_zeta:
             B_plas_ext = np.flip(B_plas_ext, axis=1)
 

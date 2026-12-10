@@ -4,7 +4,6 @@
 
 # === Imports === #
 
-import time
 import logging
 from datetime import datetime
 from typing import Literal, Callable
@@ -560,7 +559,6 @@ class MinimizationState(State):
         if minimize_tol is None:
             minimize_tol = self.parameters["minimize_tol"]
 
-        t0 = time.time()
         log_minimize_target = np.log10(minimize_tol)
         n_stages = max(int(max(-2 - log_minimize_target, log_minimize_target)), 1)
         minimize_tols = np.logspace(
@@ -628,10 +626,9 @@ class MinimizationState(State):
                         **kwargs_minimize,
                     )
                     iters_used = self.get_iterations() - iters_used_start
-        t1 = time.time()
 
         if maxIter > 0:
-            logger.info(f"Terminated current minimization after {t1 - t0:.2}s.")
+            logger.info("Terminated current minimization:")
             logger.info(f"  used {iters_used} / {maxIter} iterations,")
             logger.info(f"  max Δiota: {self.delta_iota_max:.2e},")
             logger.info(f"  rms Δiota: {self.rms_iota:.2e},")
