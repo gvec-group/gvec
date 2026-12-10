@@ -23,7 +23,7 @@ dependencies = [
     "requests",
     "scipy",
     "scope-profiler>=0.8.0",
-    "tabulate>=0.10.0",
+    "tabulate",
     "tomlkit",
     "tqdm",
     "xarray",
