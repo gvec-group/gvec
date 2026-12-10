@@ -184,13 +184,15 @@ def test_run_stages(suffix):
     assert Path(f"parameter_W7X_{suffix}_final.ini").exists()
 
 
-def test_run_timings():
+def test_run_timings(fresh_profiler):
     """
     Test that `--timings` writes the scope-profiler measurements to `{ProjectName}_timings.h5`
+    and leaves the profiler inactive
     """
     gvec.scripts.run.main(["parameter.toml", "--timings"])
 
     assert Path("W7X_toml_timings.h5").exists()
+    assert not gvec.profiling.ProfileManager.is_active()
 
 
 def test_picard_auto():

@@ -101,6 +101,25 @@ parser.add_argument(
 # === Script === #
 
 
+@contextlib.contextmanager
+def _timings_session(**session_kwargs):
+    """Profile the enclosed block in a scope-profiler session and reset the profiler afterwards.
+
+    A finalized session leaves the profiler active, so the instrumented regions would keep
+    recording for the rest of the process (e.g. in a notebook, a driver script or a test suite).
+    The reset only happens if the session was set up, so that an unrelated active profiler is
+    not discarded when the setup fails.
+    """
+    session_started = False
+    try:
+        with ProfileManager.session(**session_kwargs):
+            session_started = True
+            yield
+    finally:
+        if session_started:
+            ProfileManager.reset()
+
+
 @gvec.errors.without_traceback
 def main(args: Sequence[str] | argparse.Namespace | None = None):
     if not isinstance(args, argparse.Namespace):
@@ -138,7 +157,7 @@ def main(args: Sequence[str] | argparse.Namespace | None = None):
         restart = None
 
     if args.timings:
-        profiling = ProfileManager.session(
+        profiling = _timings_session(
             file_path=f"{parameters.get('ProjectName', 'GVEC')}_timings.h5",
             enable_tags=[FINE_GRAIN_TAG] if args.timings >= 2 else None,
             verbose=not args.quiet,
