@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from scipy.constants import mu_0
 from pandas import read_csv
 from tqdm import tqdm
+import time
 import logging
 import shutil
 from datetime import datetime
@@ -289,6 +290,7 @@ class FreeBoundaryRun(AbstractRun):
 
         Profiled as the region ``run_stage`` (see :mod:`gvec.profiling`).
         """
+        start_time = time.time()
 
         # start with a fixed boundary equilibrium
 
@@ -449,6 +451,7 @@ class FreeBoundaryRun(AbstractRun):
             self._update_diagnostics(B_ext_2, B_coils, B_plas_ext, 0, dt)
 
             fb_update = 0
+            fb_updates_done = 0
             try:  # allow clean abort with KeyboardInterrupt
                 with ProfileManager.region("free_boundary_loop"):
                     for fb_update in range(1, fb_updates):
@@ -560,6 +563,7 @@ class FreeBoundaryRun(AbstractRun):
                                 + f"!free-boundary update {fb_update}\n",
                                 save_intermediate=self.save_intermediate,
                             )
+                            fb_updates_done += 1
                             dt = self.state.dt_free
 
                             if self.save_fb_updates:
@@ -745,6 +749,12 @@ class FreeBoundaryRun(AbstractRun):
             self.max_force = max([forces[force].item() for force in forces])
         else:
             self.max_force = np.inf
+
+        end_time = time.time()
+        logger.info(
+            f"GVEC stage took {end_time - start_time:5.1f} seconds for {fb_updates_done} free "
+            f"boundary updates and {iterations} iterations."
+        )
 
     def plot_diagnostics_minimization(self, quantities: list[str] | None = None):
         fig_fb, axs_fb = self.plot_diagnostics_stages(quantities=quantities)
