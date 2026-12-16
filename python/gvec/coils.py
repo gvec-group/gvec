@@ -108,9 +108,125 @@ def _pos_atleast_2D(pos):
     return pos
 
 
+def _biot_savart_sums(
+    nodes: np.ndarray, dl: np.ndarray, offsets: np.ndarray, pos: np.ndarray, quantity: str
+):
+    """Magnetic field (quantity "B") or vector potential (quantity "A") at positions pos
+    (3, n_positions) of each coil's current elements dl (3, n_nodes) at nodes (3, n_nodes); the
+    nodes offsets[i]:offsets[i+1] belong to coil i. Shape (3, n_positions, n_coils)."""
+    out = np.zeros((3, pos.shape[1], len(offsets) - 1), order="F")
+    args = dict(
+        n_positions=pos.shape[1],
+        xyz=pos,
+        n_coils=len(offsets) - 1,
+        offsets=offsets,
+        n_nodes=nodes.shape[1],
+        nodes=nodes,
+        dl=dl,
+    )
+    if quantity == "B":
+        _BS.biotsavart_quadrature(**args, b=out)
+    else:
+        _BS.biotsavart_vectorpotential_quadrature(**args, a=out)
+    return out
+
+
+class _SpectralQuadrature:
+    """Biot-Savart sums of coils with quadrature="spectral".
+
+    Coil c is resampled to n equispaced nodes of its trigonometric interpolant and summed with
+    the trapezoidal rule, which converges exponentially in n. A call sums each coil with two
+    consecutive node counts of its list (each about 1.3 times the one before) and returns the
+    sums with the larger counts. Where the two sums differ by more than tol times the coil's
+    largest magnitude at the evaluation positions, the coil moves one count up and is summed
+    again. The counts carry over to the next call. A coil moves one count down for the next
+    call when the difference is below 1e-6 tol: the error then drops by orders of magnitude per
+    count, so the smaller pair still meets tol.
+    """
+
+    n_block = 2**20  # largest (positions x coils) per block of positions
+    tol_min = 1e3 * np.finfo(float).eps  # rounding level of the sums
+
+    def __init__(self, coils: list):
+        self.coils = coils
+        self.tol = np.array([max(coil.tol, self.tol_min) for coil in coils])
+        # node counts of each coil, padded with the last one
+        n = max(len(coil._node_counts) for coil in coils)
+        self.ladder = np.array(
+            [c._node_counts + c._node_counts[-1:] * (n - len(c._node_counts)) for c in coils]
+        )
+        self.n_counts = np.array([len(coil._node_counts) for coil in coils])
+        # quantity -> index of the larger node count of each coil
+        self.index = {"B": np.ones(len(coils), dtype=int), "A": np.ones(len(coils), dtype=int)}
+        # node counts -> nodes, current elements and offsets of the coils
+        self._nodes = {}
+        # node count of each coil in the result of the last call
+        self.n_nodes = None
+
+    def __call__(self, pos: np.ndarray, quantity: str = "B"):
+        pos = np.asfortranarray(pos, dtype=float)
+        step = max(1, self.n_block // len(self.coils))
+        blocks = [
+            self._block(pos[:, a : a + step], quantity) for a in range(0, pos.shape[1], step)
+        ]
+        return np.concatenate(blocks, axis=1) if blocks else np.zeros(pos.shape)
+
+    def _sums(self, counts: np.ndarray, coils: np.ndarray, pos: np.ndarray, quantity: str):
+        """Sums of the coils with indices `coils` and the given node counts, shape
+        (3, n_positions, len(coils))."""
+        key = (counts.tobytes(), coils.tobytes())
+        if key not in self._nodes:
+            if len(self._nodes) > 16:
+                self._nodes.clear()
+            parts = [self.coils[c]._resample(n) for c, n in zip(coils, counts)]
+            dl = [
+                dx * (float(self.coils[c].prefactor) / n)
+                for c, n, (_, dx) in zip(coils, counts, parts)
+            ]
+            self._nodes[key] = (
+                np.asfortranarray(np.concatenate([x for x, _ in parts], axis=1)),
+                np.asfortranarray(np.concatenate(dl, axis=1)),
+                np.concatenate([[0], np.cumsum(counts)]),
+            )
+        return _biot_savart_sums(*self._nodes[key], pos, quantity)
+
+    def _block(self, pos: np.ndarray, quantity: str):
+        index = self.index[quantity]
+        coils = np.arange(len(self.coils))
+        lo = self._sums(self.ladder[coils, index - 1], coils, pos, quantity)
+        hi = self._sums(self.ladder[coils, index], coils, pos, quantity)
+        too_close = np.zeros(len(coils), dtype=bool)
+        while True:
+            change = np.sqrt(((hi - lo) ** 2).sum(axis=0)).max(axis=0)
+            scale = np.sqrt((hi**2).sum(axis=0)).max(axis=0)
+            grow = np.flatnonzero(change > self.tol * scale)
+            too_close[grow[index[grow] + 1 == self.n_counts[grow]]] = True
+            grow = grow[index[grow] + 1 < self.n_counts[grow]]
+            if len(grow) == 0:
+                break
+            index[grow] += 1
+            lo[:, :, grow] = hi[:, :, grow]
+            hi[:, :, grow] = self._sums(self.ladder[grow, index[grow]], grow, pos, quantity)
+        if too_close.any():
+            warn(
+                f"spectral coil quadrature: {too_close.sum()} coil(s) need more than "
+                f"{self.ladder[too_close, -1].min()} nodes at the evaluation positions; "
+                "the result there is less accurate than tol"
+            )
+        self.n_nodes = self.ladder[coils, index].tolist()
+        index[(change <= 1e-6 * self.tol * scale) & (index > 1)] -= 1
+        return hi.sum(axis=2)
+
+
 class Coil:
-    def __init__(self, coil_points: ArrayLike, coil_current: float):
-        """Filament coil discretized via straight line segments.
+    def __init__(
+        self,
+        coil_points: ArrayLike,
+        coil_current: float,
+        quadrature: Literal["segments", "spectral"] = "segments",
+        tol: float = 1e-12,
+    ):
+        """Filament coil given by points on a closed curve.
 
         Parameters
         ----------
@@ -118,6 +234,19 @@ class Coil:
             Discretization points of the coil in Cartesian coordinates. Expected shape is (3,n_points).
         coil_current : float
             Current flowing in the coil in [A].
+        quadrature : {"segments", "spectral"}, optional
+            Evaluation of the Biot-Savart integrals (field and vector potential).
+            "segments" (default): exact integrals over the straight segments between consecutive
+            points (second order in the segment length).
+            "spectral": the points are taken as equispaced in the parameter of a smooth closed
+            curve, and the integrals use the trapezoidal rule (exponential convergence) on
+            equispaced nodes of the curve's trigonometric interpolant. The node count grows as
+            evaluation positions get closer to the coil.
+        tol : float, optional
+            Accuracy of the spectral quadrature: the node count grows until the results with
+            two consecutive counts differ by at most tol times the coil's largest magnitude at
+            the evaluation positions; the result uses the larger count. Values below rounding
+            level (about 2e-13) act as that level. Not used for segments.
         """
         if not isinstance(coil_points, xr.DataArray):
             coil_points = np.asanyarray(coil_points)
@@ -140,15 +269,53 @@ class Coil:
             raise ValueError(
                 "First and last point of Coil is not the same! Please close the Coil."
             )
+        if quadrature not in ("segments", "spectral"):
+            raise ValueError(f"quadrature must be 'segments' or 'spectral', not {quadrature!r}")
+        self.quadrature = quadrature
+        self.tol = tol
+        if quadrature == "spectral":
+            n = self.n_points - 1
+            self._spectrum = np.fft.fft(self.coil_points.values[:, :-1], axis=1) / n
+            self._resampled = {}
+            amp = np.abs(self._spectrum).max(axis=0)
+            k = np.abs(np.fft.fftfreq(n, 1.0 / n))
+            # node counts: from the fewest nodes that represent the coil to tol, by 1.3
+            self._node_counts = [2 * int(k[amp > tol * amp.max()].max()) + 1]
+            while len(self._node_counts) < 2 or self._node_counts[-1] < 2**17:
+                self._node_counts.append(int(np.ceil(1.3 * self._node_counts[-1])))
+            self._spectral = _SpectralQuadrature([self])
+
+    def _resample(self, n_nodes: int):
+        """Positions gamma(s_j) and derivatives dgamma/ds(s_j), shape (3, n_nodes), at
+        s_j = j/n_nodes of the trigonometric interpolant of the coil points (modes above the
+        Nyquist mode of either grid are dropped)."""
+        if n_nodes not in self._resampled:
+            n0 = self._spectrum.shape[1]
+            k_max = (min(n0, n_nodes) - 1) // 2
+            G = np.zeros((3, n_nodes), dtype=complex)
+            G[:, : k_max + 1] = self._spectrum[:, : k_max + 1]
+            if k_max > 0:
+                G[:, -k_max:] = self._spectrum[:, -k_max:]
+            k = np.fft.fftfreq(n_nodes, 1.0 / n_nodes)
+            x = np.fft.ifft(G, axis=1).real * n_nodes
+            dx = np.fft.ifft(2j * np.pi * k * G, axis=1).real * n_nodes
+            self._resampled[n_nodes] = (np.asfortranarray(x), np.asfortranarray(dx))
+        return self._resampled[n_nodes]
 
     @classmethod
-    def from_simsopt(cls, coil):
+    def from_simsopt(
+        cls, coil, quadrature: Literal["segments", "spectral"] = "segments", tol: float = 1e-12
+    ):
         """Initialize a gvec Coil from a simsopt Coil object.
 
         Parameters
         ----------
         coil : simsopt.field.coil.Coil
             simsopt coil object.
+        quadrature : {"segments", "spectral"}, optional
+            Biot-Savart quadrature, see Coil.
+        tol : float, optional
+            Accuracy of the spectral quadrature, see Coil.
 
         Returns
         -------
@@ -158,7 +325,7 @@ class Coil:
         points = coil.curve.gamma().T
         end = np.atleast_2d(points[:, 0]).T
         points = np.concatenate([points, end], axis=-1)
-        return cls(points, coil.current.get_value())
+        return cls(points, coil.current.get_value(), quadrature, tol)
 
     def __call__(self, pos: ArrayLike):
         return self.eval_B(pos)
@@ -188,14 +355,17 @@ class Coil:
 
         B = np.asfortranarray(np.zeros(pos.shape))
 
-        _BS.biotsavart(
-            n_positions=n_positions,
-            xyz=np.asfortranarray(pos),
-            n_points=self.n_points,
-            coil_points=np.asfortranarray(self.coil_points),
-            prefactor=self.prefactor,
-            b=B,
-        )
+        if self.quadrature == "spectral":
+            B = self._spectral(pos.values)
+        else:
+            _BS.biotsavart(
+                n_positions=n_positions,
+                xyz=np.asfortranarray(pos),
+                n_points=self.n_points,
+                coil_points=np.asfortranarray(self.coil_points),
+                prefactor=self.prefactor,
+                b=B,
+            )
 
         ds = xr.Dataset(
             data_vars=dict(B=(("xyz", "points"), B)),
@@ -234,17 +404,20 @@ class Coil:
 
         A = np.asfortranarray(np.zeros(pos.shape))
 
-        _BS.biotsavart_vectorpotential(
-            n_positions=n_positions,
-            xyz=np.asfortranarray(pos),
-            n_points=self.n_points,
-            n_segments=self.n_points - 1,
-            coil_points=np.asfortranarray(self.coil_points),
-            ehat=np.asfortranarray(self.e_hat_vec),
-            l=np.asfortranarray(self.L),
-            prefactor=self.prefactor,
-            a=A,
-        )
+        if self.quadrature == "spectral":
+            A = self._spectral(pos.values, "A")
+        else:
+            _BS.biotsavart_vectorpotential(
+                n_positions=n_positions,
+                xyz=np.asfortranarray(pos),
+                n_points=self.n_points,
+                n_segments=self.n_points - 1,
+                coil_points=np.asfortranarray(self.coil_points),
+                ehat=np.asfortranarray(self.e_hat_vec),
+                l=np.asfortranarray(self.L),
+                prefactor=self.prefactor,
+                a=A,
+            )
 
         ds = xr.Dataset(
             data_vars=dict(A=(("xyz", "points"), A)),
@@ -322,9 +495,15 @@ class Coil:
         ds.to_netcdf(path, **kwargs)
 
     @classmethod
-    def load(cls, path: str | Path, **kwargs):
+    def load(
+        cls,
+        path: str | Path,
+        quadrature: Literal["segments", "spectral"] = "segments",
+        tol: float = 1e-12,
+        **kwargs,
+    ):
         ds = xr.open_dataset(path, **kwargs)
-        return cls(ds.pos, ds.current)
+        return cls(ds.pos, ds.current, quadrature, tol)
 
     def plot(self, ax=None, show=True, name: str = None, **kwargs):
         """Visualize the coil in 3D via plotly.
@@ -408,23 +587,41 @@ class CoilSet(Coil, Mapping):
         self._coil_points_offsets_f = np.asfortranarray(self._coil_points_offsets_f)
         self._n_points_per_coil_f = np.asfortranarray(self._n_points_per_coil_f)
 
+        quadratures = {coil.quadrature for coil in coils}
+        if len(quadratures) > 1:
+            raise ValueError(
+                f"All coils of a CoilSet must use the same quadrature, got {quadratures}"
+            )
+        self.quadrature = quadratures.pop()
+        if self.quadrature == "spectral":
+            self._spectral = _SpectralQuadrature(coils)
+
         self.coils = coils_dict
 
     @classmethod
-    def from_simsopt(cls, coilset):
+    def from_simsopt(
+        cls,
+        coilset,
+        quadrature: Literal["segments", "spectral"] = "segments",
+        tol: float = 1e-12,
+    ):
         """Initialize a gvec CoilSet from a simsopt CoilSet object.
 
         Parameters
         ----------
         coil : simsopt.field.coilset.CoilSet
             simsopt coilset object.
+        quadrature : {"segments", "spectral"}, optional
+            Biot-Savart quadrature, see Coil.
+        tol : float, optional
+            Accuracy of the spectral quadrature, see Coil.
 
         Returns
         -------
         CoilSet
             GVEC coilset object.
         """
-        return cls([Coil.from_simsopt(coil) for coil in coilset])
+        return cls([Coil.from_simsopt(coil, quadrature, tol) for coil in coilset])
 
     def __repr__(self):
         return_str = ""
@@ -448,9 +645,15 @@ class CoilSet(Coil, Mapping):
         return dt
 
     @classmethod
-    def load(cls, path: str | Path, **kwargs):
+    def load(
+        cls,
+        path: str | Path,
+        quadrature: Literal["segments", "spectral"] = "segments",
+        tol: float = 1e-12,
+        **kwargs,
+    ):
         dt = xr.open_datatree(path, **kwargs)
-        coil_list = [Coil(dt[name].pos, dt[name].current) for name in dt]
+        coil_list = [Coil(dt[name].pos, dt[name].current, quadrature, tol) for name in dt]
         coil_names = [name for name in dt]
         return cls(coil_list, coil_names)
 
@@ -515,21 +718,24 @@ class CoilSet(Coil, Mapping):
             coords={"xyz": ("xyz", ["x", "y", "z"])},
         )
         ds["pos"] = pos
-        for coil_name in self.coils:
-            coil = self.coils[coil_name]
-            _BS.biotsavart_vectorpotential(
-                n_positions=n_positions,
-                xyz=np.asfortranarray(pos),
-                n_points=coil.n_points,
-                n_segments=coil.n_points - 1,
-                coil_points=np.asfortranarray(coil.coil_points),
-                ehat=np.asfortranarray(coil.e_hat_vec),
-                l=np.asfortranarray(coil.L),
-                prefactor=coil.prefactor,
-                a=A_aux,
-            )
-            ds.A[:, :] += A_aux
-            A_aux *= 0.0
+        if self.quadrature == "spectral":
+            ds.A[:, :] = self._spectral(pos.values, "A")
+        else:
+            for coil_name in self.coils:
+                coil = self.coils[coil_name]
+                _BS.biotsavart_vectorpotential(
+                    n_positions=n_positions,
+                    xyz=np.asfortranarray(pos),
+                    n_points=coil.n_points,
+                    n_segments=coil.n_points - 1,
+                    coil_points=np.asfortranarray(coil.coil_points),
+                    ehat=np.asfortranarray(coil.e_hat_vec),
+                    l=np.asfortranarray(coil.L),
+                    prefactor=coil.prefactor,
+                    a=A_aux,
+                )
+                ds.A[:, :] += A_aux
+                A_aux *= 0.0
         ds.A.attrs = dict(long_name="magnetic coil vector potential", symbol=r"\mathbf{A}_C")
 
         if stacked:
@@ -559,6 +765,8 @@ class CoilSet(Coil, Mapping):
                 f"pos.ndim > 2! Expected array of shape (3,n_positions), but got shape {pos.shape}."
             )
 
+        if self.quadrature == "spectral":
+            return self._spectral(pos)
         n_positions = pos.shape[1]
         B = np.asfortranarray(np.zeros(pos.shape))
         _BS.biotsavart_coilset(
