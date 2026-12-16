@@ -135,7 +135,7 @@ def table_of_quantities(
     markdown : bool, optional
         If True, return the table as a Ipython.Markdown object. Otherwise, return the table as a string.
     registry : Mapping | None, optional
-        The registry of computable quantites to use.
+        The registry of computable quantities to use.
         Default: the ``gvec.core.compute.QUANTITIES`` registry used to evaluate a gvec.State object.
     keys: Sequence[str] | None, optional
         The keys of the quantities to include in the table. If None, all quantities in the registry are included.
@@ -201,7 +201,7 @@ def compute(
     state : gvec.State | None, optional
         A gvec.State object that can be used by quantities which require it. Not necessary if the desired quantities only depend on already computed quantities.
     registry : Mapping | None, optional
-        The registry of computable quantites to use.
+        The registry of computable quantities to use.
         Default: the ``gvec.core.compute.QUANTITIES`` registry used to evaluate a gvec.State object.
 
     Note
@@ -621,7 +621,7 @@ def EvaluationsBoozer(
         # get_boozer_angles expects a list of (theta_B, zeta_B) coordinates
         # - broadcast such that theta_B, zeta_B are both (pol, tor) and stack
         # - unstack the result again
-        # if theta_B or zeta_B are 3D, we need to do this on each surface individually and stich it together
+        # if theta_B or zeta_B are 3D, we need to do this on each surface individually and stitch it together
         sfl_boozer = state.get_boozer(ds.rho, **boozer_kwargs)
         if "rad" in ds.theta_B.dims or "rad" in ds.zeta_B.dims:  # 3D
             theta = []

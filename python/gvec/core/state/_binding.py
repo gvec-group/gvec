@@ -12,6 +12,7 @@ from pathlib import Path
 import gvec.util
 from gvec.errors import catch_gvec_errors
 from gvec.lib import _binding, _run, _state, _globals, t_sfl_boozer, c_rProfile
+from gvec.profiling import ProfileManager, FINE_GRAIN_TAG
 
 # === Globals === #
 
@@ -57,6 +58,7 @@ def with_binding(method):
 # === Binding to the Fortran library === #
 
 
+@ProfileManager.profile("bind", tags=[FINE_GRAIN_TAG])
 def bind(self, force: bool = False, init_for_minimize: bool = False):
     """Bind this State object to the Fortran library. Allocate & initialize everything."""
     global bound_state

@@ -13,7 +13,7 @@ import numpy as np
 from numpy.typing import ArrayLike
 from numpy.polynomial import Polynomial
 
-# NOTE: this exception handling is relevenat for the CI pipeline, since some util methods are used without installing gvec and therefore scipy
+# NOTE: this exception handling is relevant for the CI pipeline, since some util methods are used without installing gvec and therefore scipy
 try:
     from scipy.interpolate import BSpline, make_interp_spline
 except ImportError:

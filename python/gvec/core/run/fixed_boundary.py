@@ -15,6 +15,7 @@ from scipy.interpolate import BSpline
 import gvec
 from gvec.core.state import State
 from gvec.core.minimize import MinimizationState
+from gvec.profiling import ProfileManager
 from .abstract import (
     AbstractRun,
     DIAGNOSTICS_NPOINTS,
@@ -51,6 +52,7 @@ class FixedBoundaryRun(AbstractRun):
         """
         super().__init__(params, state, redirect_gvec_stdout, quiet, parameter_format)
 
+    @ProfileManager.profile("run_stage")
     def _run_stage(self):
         """Run a single GVEC energy minimization using the current parameters, updating the run-state."""
         start_time = time.time()
@@ -121,7 +123,8 @@ class FixedBoundaryRun(AbstractRun):
             )
         rho_eval = np.linspace(0, 1, DIAGNOSTICS_NPOINTS)
 
-        ev = self.state.evaluate(*quantities, rho=rho_eval)
+        with ProfileManager.region("diag_stage_eval"):
+            ev = self.state.evaluate(*quantities, rho=rho_eval)
         ev = ev[quantities]
 
         logfiles = sorted(self.rundir.glob("logMinimizer_*"))

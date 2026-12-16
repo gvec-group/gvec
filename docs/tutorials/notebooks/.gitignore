@@ -1,5 +1,6 @@
 ellipstell_parameters.toml
 elliptok_parameters.toml
+parameter.ini
 radial_refinement_parameters.toml
 pyGVEC_3d_visu.nc
 pyGVEC_3d_visu.vts

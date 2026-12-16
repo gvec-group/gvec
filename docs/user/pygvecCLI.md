@@ -19,6 +19,8 @@ Per default, warnings and errors are printed, but are suppressed with `-q`/`--qu
 The first verbosity level (`-v`/`--verbose`) shows additional *INFO* messages.
 The second verbosity level (`-vv`) also shows *DEBUG* messages, and `pygvec run` supports a third verbosity level (`-vvv`) that includes the full GVEC diagnostic output which is otherwise redirected to a logfile.
 
+`pygvec run` can also measure the runtime of GVEC's main computational regions: `-t`/`--timings` writes the measurements to `{ProjectName}_timings.h5`, and `-tt` additionally records fine-grained regions. See [Profiling pyGVEC](/dev/profiling) for details.
+
 The `pygvec` interfaces for other codes or libraries are:
 - [quasr](./quasr.md)
 - [cas3d](./cas3d.md)

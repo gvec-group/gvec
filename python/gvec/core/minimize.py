@@ -4,7 +4,6 @@
 
 # === Imports === #
 
-import time
 import logging
 from datetime import datetime
 from typing import Literal, Callable
@@ -26,6 +25,7 @@ from gvec.util import (
     profile_to_parameters,
     profile_from_parameters,
 )
+from gvec.profiling import ProfileManager, FINE_GRAIN_TAG
 from gvec.core.compute import fluxsurface_integral
 from gvec.core.state import State
 from gvec.core.state._binding import with_binding
@@ -147,6 +147,7 @@ class MinimizationState(State):
     logger = logging.getLogger("gvec.state")
 
     @with_binding
+    @ProfileManager.profile("minimize")
     def _minimize(
         self,
         dt: float | None = None,
@@ -154,7 +155,7 @@ class MinimizationState(State):
         maxIter: int | None = None,
         minimize_tol: float | None = None,
     ):
-        """Interface to FORTRAN fixed boundary minimize. Propagates the  fixed-bondary DOFs.
+        """Interface to FORTRAN fixed boundary minimize. Propagates the  fixed-boundary DOFs.
         If None is given for any of the  arguments, the FORTRAN allocated variables will be used.
 
         Parameters
@@ -320,6 +321,7 @@ class MinimizationState(State):
         )
         self.parameterfile = path
 
+    @ProfileManager.profile("get_new_iota")
     def _get_new_iota(self, iota_tol: float):
         """Fit an iota B-spline according to iota_geom and iota_curr for the current constraint mode
 
@@ -386,6 +388,7 @@ class MinimizationState(State):
         delta_I_tor_max = np.abs(delta_Itor).max().item()
         return (bspline, rms_iota, delta_iota, delta_I_tor_max, rms_iota_fit)
 
+    @ProfileManager.profile("get_new_iota_evaluate", tags=[FINE_GRAIN_TAG])
     def _get_new_iota_evaluate(self, rho):
         """
         Evaluate iota, I_tor and the target iota and extrapolate the on-axis values in rho^2 using quadratic extrapolation.
@@ -396,7 +399,8 @@ class MinimizationState(State):
         ev_kwargs = dict(theta="int", zeta="int", extrapolate=False)
 
         rho_aux = np.sqrt([1e-8, 2e-8, 3e-8])
-        ev_aux = self.evaluate(*Qev, rho=rho_aux, **ev_kwargs)[Qev]
+        with ProfileManager.region("eval_aux_near_axis", tags=[FINE_GRAIN_TAG]):
+            ev_aux = self.evaluate(*Qev, rho=rho_aux, **ev_kwargs)[Qev]
         ev_aux["iota_target"] = (
             ev_aux.iota_geom + self.I_tor(ev_aux.rho**2) * ev_aux.iota_curr_bar
         )
@@ -407,7 +411,8 @@ class MinimizationState(State):
         on_axis = 3 * (r1 - r2) + r3
         on_axis.rho[...] = 0.0
 
-        ev = self.evaluate(*Qev, rho=rho, **ev_kwargs)[Qev]
+        with ProfileManager.region("eval_full_rho2", tags=[FINE_GRAIN_TAG]):
+            ev = self.evaluate(*Qev, rho=rho, **ev_kwargs)[Qev]
         ev["iota_target"] = ev.iota_geom
         ev["iota_target"][1:] += self.I_tor(ev.rho[1:] ** 2) * ev.iota_curr_bar[1:]
         ev = ev[Qout]
@@ -554,7 +559,6 @@ class MinimizationState(State):
         if minimize_tol is None:
             minimize_tol = self.parameters["minimize_tol"]
 
-        t0 = time.time()
         log_minimize_target = np.log10(minimize_tol)
         n_stages = max(int(max(-2 - log_minimize_target, log_minimize_target)), 1)
         minimize_tols = np.logspace(
@@ -622,10 +626,9 @@ class MinimizationState(State):
                         **kwargs_minimize,
                     )
                     iters_used = self.get_iterations() - iters_used_start
-        t1 = time.time()
 
         if maxIter > 0:
-            logger.info(f"Terminated current minimization after {t1 - t0:.2}s.")
+            logger.info("Terminated current minimization:")
             logger.info(f"  used {iters_used} / {maxIter} iterations,")
             logger.info(f"  max Δiota: {self.delta_iota_max:.2e},")
             logger.info(f"  rms Δiota: {self.rms_iota:.2e},")
@@ -637,6 +640,7 @@ class MinimizationState(State):
                 f"  with {self.knots_per_sgrid_element} knots per sgrid element"
             )
 
+    @ProfileManager.profile("solve")
     def solve(
         self,
         save_intermediate: bool = False,
@@ -764,6 +768,7 @@ class MinimizationState(State):
         return free_boundary_target, force_balance, ev_gvec, avg_free_boundary_force_balance
 
     @with_binding
+    @ProfileManager.profile("free_boundary_update", tags=[FINE_GRAIN_TAG])
     def _free_boundary_update(
         self,
         maxIter: int,

@@ -3,6 +3,7 @@
 """The pyGVEC run script for running GVEC using stages and current optimization."""
 
 import argparse
+import contextlib
 import logging
 
 from pathlib import Path
@@ -11,6 +12,7 @@ from collections.abc import Sequence
 import numpy as np
 import xarray as xr
 import gvec
+from gvec.profiling import ProfileManager, FINE_GRAIN_TAG
 
 # === Argument Parser === #
 
@@ -85,8 +87,37 @@ parser.add_argument(
     default=0,
     help="keep intermediate results: -k for the last restarts of each stage , -kk for all intermediate results",
 )
+parser.add_argument(
+    "-t",
+    "--timings",
+    action="count",
+    default=0,
+    help="profile the run with scope-profiler and save the measurements to "
+    "{ProjectName}_timings.h5: -t for the main regions, -tt to also record fine-grained "
+    "regions; the summary's explanatory notes are omitted, view them with "
+    "`scope-profiler inspect {ProjectName}_timings.h5`",
+)
 
 # === Script === #
+
+
+@contextlib.contextmanager
+def _timings_session(**session_kwargs):
+    """Profile the enclosed block in a scope-profiler session and reset the profiler afterwards.
+
+    A finalized session leaves the profiler active, so the instrumented regions would keep
+    recording for the rest of the process (e.g. in a notebook, a driver script or a test suite).
+    The reset only happens if the session was set up, so that an unrelated active profiler is
+    not discarded when the setup fails.
+    """
+    session_started = False
+    try:
+        with ProfileManager.session(**session_kwargs):
+            session_started = True
+            yield
+    finally:
+        if session_started:
+            ProfileManager.reset()
 
 
 @gvec.errors.without_traceback
@@ -125,15 +156,26 @@ def main(args: Sequence[str] | argparse.Namespace | None = None):
     else:
         restart = None
 
-    run_with_stages = gvec.run(
-        parameters,
-        restart,
-        redirect_gvec_stdout=args.verbose < 3,
-        quiet=args.quiet,
-        parameter_format=args.param_type if args.param_type != "ini" else "toml",
-        keep_intermediates=keep_intermediates,
-        loglevel=loglevel,
-    )
+    if args.timings:
+        profiling = _timings_session(
+            file_path=f"{parameters.get('ProjectName', 'GVEC')}_timings.h5",
+            enable_tags=[FINE_GRAIN_TAG] if args.timings >= 2 else None,
+            verbose=not args.quiet,
+            suppress_notes=True,
+        )
+    else:
+        profiling = contextlib.nullcontext()
+
+    with profiling:
+        run_with_stages = gvec.run(
+            parameters,
+            restart,
+            redirect_gvec_stdout=args.verbose < 3,
+            quiet=args.quiet,
+            parameter_format=args.param_type if args.param_type != "ini" else "toml",
+            keep_intermediates=keep_intermediates,
+            loglevel=loglevel,
+        )
 
     if args.diagnostics:
         diagnostics = xr.merge(

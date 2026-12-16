@@ -22,6 +22,7 @@ dependencies = [
     "pyevtk",
     "requests",
     "scipy",
+    "scope-profiler>=0.8.0",
     "tabulate",
     "tomlkit",
     "tqdm",
