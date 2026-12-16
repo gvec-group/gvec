@@ -13,7 +13,7 @@ try:
     from gvec import State
     import tempfile
     from scipy.constants import mu_0
-    from scipy.special import ellipk, ellipe
+    from scipy.special import ellipk, ellipe, ellipkm1
 
     rng = np.random.default_rng(0)
 except ImportError:
@@ -22,6 +22,11 @@ except ImportError:
 
 @pytest.fixture(scope="session", params=["w7x", "axisNB_N2-12"])
 def testcase(request):
+    return request.param
+
+
+@pytest.fixture(params=["segments", "spectral"])
+def quadrature(request):
     return request.param
 
 
@@ -46,16 +51,19 @@ def on_axis_eval_pos(coil_parameters):
 
 
 @pytest.fixture
-def circular_coil(coil_parameters):
+def circular_coil(coil_parameters, quadrature):
     params = coil_parameters
     circ_coil = create_circular_coil(
-        params["coil_radius"], params["coil_current"], params["n_coilpoints"]
+        params["coil_radius"],
+        params["coil_current"],
+        params["n_coilpoints"],
+        quadrature=quadrature,
     )
     return circ_coil
 
 
 @pytest.fixture
-def circular_coil_set(coil_parameters):
+def circular_coil_set(coil_parameters, quadrature):
     params = coil_parameters
     circ_coils = []
     shifts = np.arange(params["n_coils"])
@@ -66,6 +74,7 @@ def circular_coil_set(coil_parameters):
                 params["coil_current"],
                 params["n_coilpoints"],
                 shift=shift,
+                quadrature=quadrature,
             )
         )
     return CoilSet(circ_coils), shifts
@@ -164,13 +173,44 @@ def circular_coil_B(r, theta, phi, R, coil_current):
     return B
 
 
-def create_circular_coil(radius, current, n_coilpoints, shift=0):
+def circular_coil_B_close(pos, R, coil_current):
+    """Magnetic field of a circular coil in the xy plane, accurate close to the coil
+
+    Parameters
+    ----------
+    pos : np.ndarray
+        Cartesian positions with shape (3, n_positions).
+    R : float
+        Coil radius
+    coil_current : float
+        Coil current
+
+    Returns
+    -------
+    np.ndarray
+        B in Cartesian coordinates.
+    """
+    rho = np.sqrt(pos[0] ** 2 + pos[1] ** 2)
+    z = pos[2]
+    alpha_2 = (R - rho) ** 2 + z**2
+    beta_2 = (R + rho) ** 2 + z**2
+    # 1 - k^2 = alpha_2 / beta_2 is passed directly; computing it from k^2 loses digits close
+    # to the coil
+    K = ellipkm1(alpha_2 / beta_2)
+    E = ellipe(1 - alpha_2 / beta_2)
+    prefactor = mu_0 * coil_current / (2 * np.pi * np.sqrt(beta_2))
+    B_rho = prefactor * z / rho * ((R**2 + rho**2 + z**2) / alpha_2 * E - K)
+    B_z = prefactor * ((R**2 - rho**2 - z**2) / alpha_2 * E + K)
+    return np.stack([B_rho * pos[0] / rho, B_rho * pos[1] / rho, B_z])
+
+
+def create_circular_coil(radius, current, n_coilpoints, shift=0, quadrature="segments"):
     phi = np.linspace(0, 2 * np.pi, n_coilpoints, endpoint=True)
     coil_points = np.zeros((3, n_coilpoints))
     coil_points[0, :] = radius * np.cos(phi)
     coil_points[1, :] = radius * np.sin(phi)
     coil_points[2, :] = shift
-    circ_coil = Coil(coil_points, current)
+    circ_coil = Coil(coil_points, current, quadrature)
     return circ_coil
 
 
@@ -294,6 +334,32 @@ def test_BiotSavart_B_circular_coil_set(coil_parameters, off_axis_eval_pos, circ
     ds = circ_coil_set.eval_mod_B(pos)
 
     np.testing.assert_allclose(ds.mod_B, mod_B_analytic)
+
+
+@pytest.mark.parametrize("distance", [1e-1, 1e-2, 1e-3])
+def test_BiotSavart_B_close_to_circular_coil(coil_parameters, distance):
+    params = coil_parameters
+    R = params["coil_radius"]
+    coil = create_circular_coil(R, params["coil_current"], 17, quadrature="spectral")
+    # positions at the given distance from the coil, all around it
+    angles = np.random.default_rng(1).uniform(0, 2 * np.pi, (2, 100))
+    rho = R + distance * np.cos(angles[0])
+    pos = np.stack(
+        [rho * np.cos(angles[1]), rho * np.sin(angles[1]), distance * np.sin(angles[0])]
+    )
+
+    B_analytic = circular_coil_B_close(pos, R, params["coil_current"])
+    ds = coil.eval_B(pos)
+
+    error = np.sqrt(np.sum((ds.B.values - B_analytic) ** 2, axis=0)).max()
+    assert error <= 1e-11 * np.sqrt(np.sum(B_analytic**2, axis=0)).max()
+
+
+def test_BiotSavart_spectral_too_close(coil_parameters):
+    params = coil_parameters
+    coil = create_circular_coil(1.0, params["coil_current"], 17, quadrature="spectral")
+    with pytest.warns(UserWarning, match="spectral coil quadrature"):
+        coil.eval_B(np.array([1.0 + 1e-6, 0.0, 0.0]))
 
 
 def test_coil_save_and_load(circular_coil):
